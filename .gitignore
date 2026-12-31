@@ -1,0 +1,9 @@
+# Old superseded v2 bundle (v3.2 bundle is kept as ismartutilitykit-v3-full.html)
+ismartutilitykit-full.html
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+node_modules/
