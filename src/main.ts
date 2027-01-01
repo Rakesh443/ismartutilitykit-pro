@@ -1,0 +1,31 @@
+import type { ToolContext } from './types/globals';
+
+declare global {
+  interface Window {
+    __ISK_MOUNT_PHOTO_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
+    __ISK_PENDING_PHOTO_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
+  }
+}
+
+const mountPhotoStudio = async (box: HTMLElement, ctx: ToolContext): Promise<void> => {
+  try {
+    const mod = await import('./studios/photo/index');
+    mod.mountPhotoStudioPro(box, ctx);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    box.innerHTML = `<div class="studio-card" style="padding:24px"><strong>Failed to load Photo Studio Pro</strong><p class="small muted">${ctx.esc(msg)}</p></div>`;
+  }
+};
+
+window.PK_TOOLS = window.PK_TOOLS || {};
+window.__ISK_MOUNT_PHOTO_STUDIO__ = (box, ctx) => {
+  void mountPhotoStudio(box, ctx);
+};
+window.PK_TOOLS['photo-studio-pro'] = window.__ISK_MOUNT_PHOTO_STUDIO__;
+
+// Flush any route visit that fired before this ES module finished evaluating
+if (window.__ISK_PENDING_PHOTO_MOUNT__) {
+  const { box, ctx } = window.__ISK_PENDING_PHOTO_MOUNT__;
+  window.__ISK_PENDING_PHOTO_MOUNT__ = null;
+  void mountPhotoStudio(box, ctx);
+}

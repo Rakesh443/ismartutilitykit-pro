@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>iSmartUtilityKit v4.0 — 160 Offline Tools &amp; 8 All-in-One Pro Workbenches</title>
-  <meta name="description" content="Everything you need. Right in your browser. 160 privacy-first offline tools including HTML Page Builder (44 blocks, 12 templates), HTML File Editor Studio, PDF Editor Studio, PDF Password Protect & Unlock, Word Studio (.docx), Notespad, Whiteboard, Visio & Flowcharts, Sticky Board, Org Chart, Visual Mind Map, HTTP/REST/SOAP Client, Invoices/GST, QR/Barcodes, AES-256 & Media Recorder." />
+  <title>iSmartUtilityKit Pro v5.0 — 160 Tools &amp; Next-Gen Photo Studio Pro</title>
+  <meta name="description" content="Next-generation web utility platform built on Vite + TypeScript with WebAssembly codecs (PSD, HEIC, AVIF, JXL, TIFF), non-destructive Photo Studio Pro, and 160 browser tools." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%231d1c1a'/%3E%3Crect x='10' y='10' width='20' height='20' rx='5' fill='%23f6dc84'/%3E%3Crect x='34' y='10' width='20' height='20' rx='5' fill='%23aee3c6'/%3E%3Crect x='10' y='34' width='20' height='20' rx='5' fill='%23a9b5ef'/%3E%3Crect x='34' y='34' width='20' height='20' rx='5' fill='%23f3b1a8'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/legacy/styles.css" />
 </head>
 <body>
   <!-- Full-page drag overlay -->
@@ -186,43 +186,53 @@
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Offline Vendored Libraries (zero runtime CDN dependencies) -->
-  <script src="vendor/pdf-lib.min.js"></script>
-  <script src="vendor/pdf.min.js"></script>
-  <script src="vendor/pdf.worker.min.js"></script>
-  <script src="vendor/jszip.min.js"></script>
-  <script src="vendor/qrcode.js"></script>
-  <script src="vendor/gifenc.browser.js"></script>
-  <script src="data.js"></script>
-  <script src="tools-a.js"></script>
-  <script src="tools-b.js"></script>
-  <script src="tools-c.js"></script>
-  <script src="tools-d.js"></script>
-  <script src="biz-suite.js"></script>
-  <script src="tools-e.js"></script>
-  <script src="whiteboard.js"></script>
-  <script src="tools-f.js"></script>
-  <script src="tools-g.js"></script>
-  <script src="api-tester.js"></script>
-  <script src="pdf-security.js"></script>
-  <script src="pdf-editor.js"></script>
-  <script src="pdf-pro.js"></script>
-  <script src="image-pro.js"></script>
-  <script src="data-pro.js"></script>
-  <script src="dev-pro.js"></script>
-  <script src="text-files-pro.js"></script>
-  <script src="suite-pro.js"></script>
-  <script src="studio-photo.js"></script>
-  <script src="studio-audio.js"></script>
-  <script src="studio-media.js"></script>
-  <script src="studio-data.js"></script>
-  <script src="studio-dev.js"></script>
-  <script src="studio-design.js"></script>
-  <script src="html-builder.js"></script>
-  <script src="html-editor.js"></script>
-  <script src="studio-security.js"></script>
-  <script src="studio-pdf-hub.js"></script>
-  <script src="office-suite.js"></script>
-  <script src="app.js"></script>
+  <!-- Vendored Libraries -->
+  <script src="/vendor/pdf-lib.min.js"></script>
+  <script src="/vendor/pdf.min.js"></script>
+  <script src="/vendor/pdf.worker.min.js"></script>
+  <script src="/vendor/jszip.min.js"></script>
+  <script src="/vendor/qrcode.js"></script>
+  <script src="/vendor/gifenc.browser.js"></script>
+  <!-- Migrated Classic Tools (159 tools + shell) -->
+  <script src="/legacy/data.js"></script>
+  <script src="/legacy/tools-a.js"></script>
+  <script src="/legacy/tools-b.js"></script>
+  <script src="/legacy/tools-c.js"></script>
+  <script src="/legacy/tools-d.js"></script>
+  <script src="/legacy/biz-suite.js"></script>
+  <script src="/legacy/tools-e.js"></script>
+  <script src="/legacy/whiteboard.js"></script>
+  <script src="/legacy/tools-f.js"></script>
+  <script src="/legacy/tools-g.js"></script>
+  <script src="/legacy/api-tester.js"></script>
+  <script src="/legacy/pdf-security.js"></script>
+  <script src="/legacy/pdf-editor.js"></script>
+  <script src="/legacy/pdf-pro.js"></script>
+  <script src="/legacy/image-pro.js"></script>
+  <script src="/legacy/data-pro.js"></script>
+  <script src="/legacy/dev-pro.js"></script>
+  <script src="/legacy/text-files-pro.js"></script>
+  <script src="/legacy/suite-pro.js"></script>
+  <script>
+    window.PK_TOOLS = window.PK_TOOLS || {};
+    window.PK_TOOLS['photo-studio-pro'] = function (box, ctx) {
+      box.innerHTML = '<div class="studio-card" style="padding:32px;text-align:center"><strong>Loading Photo Studio Pro…</strong><p class="small muted">Initializing TypeScript engine &amp; lazy codec registry.</p></div>';
+      if (window.__ISK_MOUNT_PHOTO_STUDIO__) return window.__ISK_MOUNT_PHOTO_STUDIO__(box, ctx);
+      window.__ISK_PENDING_PHOTO_MOUNT__ = { box: box, ctx: ctx };
+    };
+  </script>
+  <script src="/legacy/studio-audio.js"></script>
+  <script src="/legacy/studio-media.js"></script>
+  <script src="/legacy/studio-data.js"></script>
+  <script src="/legacy/studio-dev.js"></script>
+  <script src="/legacy/studio-design.js"></script>
+  <script src="/legacy/html-builder.js"></script>
+  <script src="/legacy/html-editor.js"></script>
+  <script src="/legacy/studio-security.js"></script>
+  <script src="/legacy/studio-pdf-hub.js"></script>
+  <script src="/legacy/office-suite.js"></script>
+  <script src="/legacy/app.js"></script>
+  <!-- Vite + TypeScript Pro Studio Modules (lazy chunked) -->
+  <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

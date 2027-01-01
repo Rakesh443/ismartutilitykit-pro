@@ -111,6 +111,7 @@
     const mime = (file.type || '').toLowerCase();
     let target = 'file-inspector';
     if (name.endsWith('.svg') || mime.includes('svg')) target = 'svg-to-png';
+    else if (/\.(psd|psb|heic|heif|avif|jxl|tiff?|qoi|iskimg)$/i.test(name) || /image\/(heic|heif|avif|jxl|tiff|vnd\.adobe\.photoshop)/i.test(mime)) target = 'photo-studio-pro';
     else if (mime.startsWith('image/')) target = 'image-compressor';
     else if (name.endsWith('.pdf') || mime === 'application/pdf') target = 'pdf-merge';
     else if (name.endsWith('.csv') || name.endsWith('.tsv') || mime.includes('csv')) target = 'csv-studio';
@@ -263,9 +264,9 @@
           </div>
           <div class="hero-notice">
             <span>🚀</span>
-            <span><strong>iSmartUtilityKit v4.0</strong> — launched <strong>8 desktop-class All-in-One Pro Studios</strong> (Photoshop-style <strong>Photo Studio Pro</strong>, Audacity-style <strong>Audio Studio Pro</strong>, <strong>Video &amp; GIF Pro</strong>, Excel-style <strong>Data Studio Pro</strong>, <strong>Dev Workbench Pro</strong>, <strong>Design &amp; CSS Pro</strong>, <strong>Security Vault Pro</strong> &amp; <strong>PDF Master Workbench</strong>) — while keeping all 150 single-purpose tools intact!</span>
+            <span><strong>iSmartUtilityKit Pro v5.0</strong> — now powered by <strong>Vite + TypeScript + WebAssembly codecs</strong>! Upgraded <strong>Photo Studio Pro v5</strong> adds layered <strong>PSD R/W, HEIC/AVIF/JXL/TIFF, RGB Curves, Levels, 8-Band HSL, 3-Way Color Wheels, Masks, Retouch Brushes &amp; IndexedDB Autosave</strong> across all 160 tools.</span>
           </div>
-          <div class="hero-brand-line">iSmartUtilityKit. <span class="badge-pill badge-yellow">v4.0 · 160 offline tools</span></div>
+          <div class="hero-brand-line">iSmartUtilityKit Pro. <span class="badge-pill badge-yellow">v5.0 · 160 tools + WASM</span></div>
           <h1 class="hero-h1">${esc(t.heroTitle)}</h1>
           <div class="hero-subline">${esc(t.heroRight)} <span class="hl-yellow">${esc(t.heroWord)}</span></div>
           <p class="hero-copy">${esc(t.heroCopy)}</p>
@@ -290,7 +291,7 @@
         </div>
 
         <aside class="card highlights-panel">
-          <div class="hp-head"><strong>8 All-in-One Pro Studios (v4.0)</strong><span class="badge-pill badge-yellow">${D.TOOLS.length} tools</span></div>
+          <div class="hp-head"><strong>8 All-in-One Pro Studios (v5.0)</strong><span class="badge-pill badge-yellow">${D.TOOLS.length} tools</span></div>
           <div class="hp-sub">Full multi-panel desktop workbenches · zero uploads</div>
           <div class="hp-grid">
             <a href="#/tool/photo-studio-pro" class="hp-tile">${catTileHtml('images')}<strong>Photo Studio Pro</strong><span>Layers, blend modes, curves, histogram &amp; 6 exports.</span></a>
