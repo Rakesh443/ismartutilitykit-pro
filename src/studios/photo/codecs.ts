@@ -343,6 +343,17 @@ export async function decodeAnyImageFile(file: File): Promise<DecodedDocument> {
   if (name.endsWith('.psd') || name.endsWith('.psb')) return importPsdFile(file);
   if (name.endsWith('.heic') || name.endsWith('.heif')) return importHeicFile(file);
   if (name.endsWith('.tif') || name.endsWith('.tiff')) return importTiffFile(file);
+  if (/\.(dng|cr2|cr3|nef|nrw|arw|sr2|srf|raf|orf|ori|rw2|rwl|pef|ptx|srw|3fr|iiq|erf|mef|mos|gpr)$/i.test(name)) {
+    const { decodeRawFile } = await import('./raw');
+    const raw = await decodeRawFile(file);
+    return {
+      docW: raw.width,
+      docH: raw.height,
+      exif: raw.exif,
+      formatLabel: raw.formatLabel,
+      layers: [{ id: uid(), name: file.name, type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: 0, y: 0, w: raw.width, h: raw.height, rotation: 0, canvas: raw.canvas }],
+    };
+  }
 
   // Try @jsquash/jxl if JXL
   if (name.endsWith('.jxl')) {

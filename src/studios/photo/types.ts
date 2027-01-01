@@ -198,7 +198,9 @@ export type ToolId =
   | 'ellipse'
   | 'arrow'
   | 'pixelbox'
-  | 'dropper';
+  | 'dropper'
+  | 'pen'
+  | 'sam';
 
 export interface BrushState {
   size: number;
@@ -227,7 +229,7 @@ export interface WatermarkConfig {
 
 export type BgMode = 'transparent' | 'white' | 'dark';
 export type MockupMode = 'none' | 'macos' | 'phone';
-export type PanelTab = 'adjust' | 'color' | 'layers' | 'fx' | 'transform';
+export type PanelTab = 'adjust' | 'color' | 'layers' | 'fx' | 'ai' | 'transform';
 
 export interface DocMeta {
   filename?: string;

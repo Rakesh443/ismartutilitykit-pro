@@ -111,7 +111,7 @@
     const mime = (file.type || '').toLowerCase();
     let target = 'file-inspector';
     if (name.endsWith('.svg') || mime.includes('svg')) target = 'svg-to-png';
-    else if (/\.(psd|psb|heic|heif|avif|jxl|tiff?|qoi|iskimg)$/i.test(name) || /image\/(heic|heif|avif|jxl|tiff|vnd\.adobe\.photoshop)/i.test(mime)) target = 'photo-studio-pro';
+    else if (/\.(psd|psb|heic|heif|avif|jxl|tiff?|qoi|iskimg|dng|cr2|cr3|nef|nrw|arw|raf|orf|rw2|pef|gpr)$/i.test(name) || /image\/(heic|heif|avif|jxl|tiff|vnd\.adobe\.photoshop)/i.test(mime)) target = 'photo-studio-pro';
     else if (mime.startsWith('image/')) target = 'image-compressor';
     else if (name.endsWith('.pdf') || mime === 'application/pdf') target = 'pdf-merge';
     else if (name.endsWith('.csv') || name.endsWith('.tsv') || mime.includes('csv')) target = 'csv-studio';

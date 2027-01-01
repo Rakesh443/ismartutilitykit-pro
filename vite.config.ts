@@ -13,13 +13,16 @@ export default defineConfig({
       '@jsquash/png',
       '@jsquash/webp',
       'libheif-js',
+      'flashraw',
+      '@huggingface/transformers',
+      '@mediapipe/tasks-vision',
     ],
   },
   build: {
     target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
-    chunkSizeWarningLimit: 2500,
+    chunkSizeWarningLimit: 3000,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -28,6 +31,10 @@ export default defineConfig({
           if (id.includes('node_modules/utif2')) return 'codec-tiff';
           if (id.includes('node_modules/exifr')) return 'codec-exif';
           if (id.includes('node_modules/pica')) return 'codec-pica';
+          if (id.includes('node_modules/flashraw')) return 'codec-raw';
+          if (id.includes('node_modules/tesseract.js')) return 'ai-tesseract';
+          if (id.includes('node_modules/@mediapipe/tasks-vision')) return 'ai-mediapipe';
+          if (id.includes('node_modules/@huggingface/transformers')) return 'ai-transformers';
           return undefined;
         },
       },

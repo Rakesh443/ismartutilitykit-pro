@@ -69,6 +69,29 @@ import {
   serializeLayersAsBlobs,
   snapshotToHistory,
 } from './storage';
+import { ActionStep } from './actions';
+import {
+  GOOGLE_FONTS,
+  VectorPath,
+  drawPathOverlay,
+  loadGoogleFont,
+  pathToRasterCanvas,
+  pathToSelection,
+  pathToSvg,
+} from './paths';
+import { fastContentAwareFill } from './inpaint';
+import { RAW_EXT_RE } from './raw';
+import { openActionsModal, openRawDevelopModal, openSaveForWebModal } from './modals';
+import {
+  applyDepthBokeh,
+  detectAndAnonymizeFaces,
+  estimateDepthCanvasAI,
+  hasWebGpu,
+  removeBackgroundAI,
+  runOcrOnCanvas,
+  samClickSelect,
+  upscaleImageAI,
+} from './ai';
 
 const TOOL_DEFS: (readonly [ToolId, string, string, string] | 'sep')[] = [
   ['move', '↖', 'Move', 'V'],
@@ -78,6 +101,7 @@ const TOOL_DEFS: (readonly [ToolId, string, string, string] | 'sep')[] = [
   ['marquee-ellipse', '◯', 'OvalSel', 'Shift+M'],
   ['lasso', '⟆', 'Lasso', 'L'],
   ['wand', '✦', 'Wand', 'W'],
+  ['sam', '✧', 'AISel', 'K'],
   'sep',
   ['brush', '🖌', 'Brush', 'B'],
   ['eraser', '⌫', 'Erase', 'E'],
@@ -91,6 +115,7 @@ const TOOL_DEFS: (readonly [ToolId, string, string, string] | 'sep')[] = [
   ['gradient', '▤', 'Grad', 'G'],
   ['bucket', '◩', 'Fill', 'Shift+G'],
   'sep',
+  ['pen', '✒', 'Pen', 'P'],
   ['text', 'T', 'Text', 'T'],
   ['rect', '▢', 'Rect', 'U'],
   ['ellipse', '○', 'Oval', ''],
@@ -170,6 +195,15 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
   let shapeDraft: { kind: 'rect' | 'ellipse' | 'arrow' | 'pixelbox'; x0: number; y0: number; x1: number; y1: number } | null = null;
   let wm: WatermarkConfig = { on: false, text: '© iSmartUtilityKit Pro', pos: 'br', opacity: 0.45, color: '#ffffff', size: 22 };
   let mockup: MockupMode = 'none';
+  let activePath: VectorPath = { anchors: [], closed: false };
+  let savedActions: ActionStep[] = [];
+  let cachedDepthMap: HTMLCanvasElement | null = null;
+  let bokehFocus = 0.72;
+  let bokehBlur = 12;
+  let aiBusy = false;
+  let aiStatus = 'Idle — models download lazily on first use & cache locally.';
+  let aiPct: number | null = null;
+  let aiLastOcr = '';
   let rawComposite = document.createElement('canvas');
   let lastComposite = document.createElement('canvas');
   let dashOffset = 0;
@@ -188,7 +222,8 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     | { kind: 'crop'; start: { x: number; y: number } }
     | { kind: 'gradient'; start: { x: number; y: number } }
     | { kind: 'shape'; shapeKind: 'rect' | 'ellipse' | 'arrow' | 'pixelbox'; start: { x: number; y: number } }
-    | { kind: 'pan'; sx: number; sy: number; sl: number; st: number };
+    | { kind: 'pan'; sx: number; sy: number; sl: number; st: number }
+    | { kind: 'pen'; anchorIdx: number };
 
   let drag: DragState | null = null;
 
@@ -197,8 +232,8 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     <div class="pro-topbar">
       <div class="toolbar" style="gap:5px;flex-wrap:wrap">
         <span class="psp-v5-badge">PRO v5 · TS+WASM</span>
-        <label class="btn btn-sm btn-yellow" style="cursor:pointer">Open File<input type="file" accept="image/*,.psd,.psb,.heic,.heif,.avif,.jxl,.tif,.tiff" id="pspOpen" class="sr-only"></label>
-        <label class="btn btn-sm" style="cursor:pointer">+ Layer<input type="file" accept="image/*,.psd,.heic,.heif,.avif,.jxl,.tif,.tiff" id="pspAddImg" class="sr-only"></label>
+        <label class="btn btn-sm btn-yellow" style="cursor:pointer">Open File<input type="file" accept="image/*,.psd,.psb,.heic,.heif,.avif,.jxl,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2,.pef,.gpr" id="pspOpen" class="sr-only"></label>
+        <label class="btn btn-sm" style="cursor:pointer">+ Layer<input type="file" accept="image/*,.psd,.heic,.heif,.avif,.jxl,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2,.pef,.gpr" id="pspAddImg" class="sr-only"></label>
         <button type="button" class="wb-btn" id="pspSample" title="Load sample landscape">Sample</button>
         <button type="button" class="wb-btn" id="pspNew" title="New blank canvas">New</button>
         <button type="button" class="wb-btn" id="pspLoadProj" title="Open .iskimg project">Open Proj</button>
@@ -214,7 +249,9 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
         <button type="button" class="wb-btn" id="pspZp">+</button>
         <button type="button" class="wb-btn" id="pspFit">Fit</button>
         <span class="ped-vsep"></span>
-        <button type="button" class="btn btn-sm" id="pspSaveProj">Save Proj</button>
+        <button type="button" class="wb-btn" id="pspActionsBtn" title="Actions Macro Recorder & Batch ZIP">Actions</button>
+        <button type="button" class="wb-btn" id="pspSfwBtn" title="Save for Web 2-Up / 4-Up Compare">Web Opt</button>
+        <button type="button" class="btn btn-sm" id="pspSaveProj">Save</button>
         <button type="button" class="btn btn-sm btn-dark" id="pspExport">Export / PSD…</button>
       </div>
     </div>
@@ -232,8 +269,16 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
         <button type="button" class="wb-btn" id="selShrink" title="Contract 4px">−4</button>
         <button type="button" class="wb-btn" id="selFeather" title="Feather 4px">Fthr</button>
         <button type="button" class="wb-btn" id="selToMask" title="Turn selection into active layer mask">→Mask</button>
+        <button type="button" class="wb-btn" id="selInpaint" title="Instant Content-Aware Object Erase">ObjErase</button>
         <button type="button" class="wb-btn" id="selClear" title="Clear pixels inside selection (Del)">Erase</button>
         <button type="button" class="wb-btn" id="selNone" title="Deselect (Ctrl+D)">✕</button>
+      </span>
+      <span class="psp-pen-pills hidden" id="pspPenBar">
+        <button type="button" class="wb-btn" id="penClose" title="Toggle closed path">Close</button>
+        <button type="button" class="wb-btn" id="penToLayer" title="Rasterize path to layer">→Layer</button>
+        <button type="button" class="wb-btn" id="penToSel" title="Convert path to selection">→Sel</button>
+        <button type="button" class="wb-btn" id="penSvg" title="Export path as SVG">SVG</button>
+        <button type="button" class="wb-btn" id="penClear" title="Clear anchors">Clear</button>
       </span>
       <span class="hidden" id="pspGradWrap">
         <select class="select" id="pspGradType" style="padding:2px 4px;font-size:11px">
@@ -266,11 +311,12 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
 
       <aside class="pro-panel">
         <div class="pro-panel-tabs">
-          <button type="button" class="pro-ptab active" data-pt="adjust">Adjust</button>
+          <button type="button" class="pro-ptab active" data-pt="adjust">Adj</button>
           <button type="button" class="pro-ptab" data-pt="color">Color</button>
           <button type="button" class="pro-ptab" data-pt="layers">Layers</button>
           <button type="button" class="pro-ptab" data-pt="fx">FX</button>
-          <button type="button" class="pro-ptab" data-pt="transform">Size/EXIF</button>
+          <button type="button" class="pro-ptab" data-pt="ai">AI</button>
+          <button type="button" class="pro-ptab" data-pt="transform">Size</button>
         </div>
         <div id="pspPanelBody"></div>
       </aside>
@@ -478,6 +524,10 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       g.beginPath(); g.moveTo(pad + x - 8, pad + chr + y); g.lineTo(pad + x + 8, pad + chr + y);
       g.moveTo(pad + x, pad + chr + y - 8); g.lineTo(pad + x, pad + chr + y + 8); g.stroke(); g.restore();
     }
+    // Vector Bezier Pen path overlay
+    if (tool === 'pen' && activePath.anchors.length) {
+      drawPathOverlay(g, activePath, pad, pad + chr, zoom);
+    }
     // Selection marching ants
     if (selection) drawMarchingAnts(g, selection, dashOffset, pad, pad + chr);
   };
@@ -569,9 +619,10 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     q('#pspApplyCrop').classList.toggle('hidden', t !== 'crop');
     q('#pspCancelCrop').classList.toggle('hidden', t !== 'crop');
     q('#pspGradWrap').classList.toggle('hidden', t !== 'gradient');
+    q('#pspPenBar').classList.toggle('hidden', t !== 'pen');
     q('#pspMaskBadge').classList.toggle('hidden', !editingMask);
     cv.style.cursor = t === 'move' ? 'default' : t === 'dropper' ? 'copy' : 'crosshair';
-    const hint = t === 'clone' ? 'Alt+Click canvas to set clone source, then paint' : t === 'lasso' ? 'Drag freehand loop to select' : t === 'gradient' ? 'Drag start → end for gradient' : 'Handles: resize/rotate · Space+drag pan · Ctrl+Z/J/M/D';
+    const hint = t === 'clone' ? 'Alt+Click canvas to set clone source, then paint' : t === 'pen' ? 'Click to add anchors · Drag to curve handles · Close/→Layer/→Sel' : t === 'sam' ? 'Click any subject to run local SlimSAM AI selection' : t === 'lasso' ? 'Drag freehand loop to select' : t === 'gradient' ? 'Drag start → end for gradient' : 'Handles: resize/rotate · Space+drag pan · Ctrl+Z/J/M/D';
     q('#pspHint').textContent = hint;
     drawOverlay();
   };
@@ -780,6 +831,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
             <button type="button" class="pro-chip" id="lyDelMask">Drop Mask</button>
           </div>` : ''}
           ${sl.type === 'text' ? `<textarea class="textarea" id="lyTxt" rows="2" style="font-family:inherit;font-size:12px">${esc(sl.text)}</textarea>
+            <select class="select" id="lyFont" style="padding:3px 5px;font-size:11.5px">${GOOGLE_FONTS.map((fn) => `<option value="${fn}"${(sl.font || '').includes(fn) ? ' selected' : ''}>${fn}</option>`).join('')}</select>
             <div class="pro-grid-3"><input type="number" class="input" id="lyFsz" value="${sl.size || 48}" min="10" max="240" style="padding:4px;font-size:11px"><input type="color" id="lyFcol" value="${sl.color || '#ffffff'}" style="width:100%;height:28px"><button type="button" class="pro-chip${sl.bold ? ' active' : ''}" id="lyBold">B</button></div>` : ''}
           ${sl.type === 'fill' ? `<label class="small">Fill Color <input type="color" id="lyFillC" value="${sl.fill || '#3554f5'}"></label>` : ''}
           ${sl.type === 'adjustment' ? `<div class="pro-sl-row"><span>Contrast</span><input type="range" min="-100" max="100" value="${sl.adjData?.contrast ?? 0}" id="adjLC"><span class="mono">${sl.adjData?.contrast ?? 0}</span></div>
@@ -851,6 +903,8 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
         if (dm) dm.onclick = () => { pushUndo('Drop Mask'); sl.mask = null; editingMask = false; q('#pspMaskBadge').classList.add('hidden'); renderAll(); };
         const lt = box.querySelector('#lyTxt') as HTMLTextAreaElement | null;
         if (lt) lt.oninput = () => { sl.text = lt.value; requestStageDraw(); };
+        const lfn = box.querySelector('#lyFont') as HTMLSelectElement | null;
+        if (lfn) lfn.onchange = async () => { sl.font = `"${lfn.value}", sans-serif`; await loadGoogleFont(lfn.value); requestStageDraw(); ctx.toast(`Font loaded: ${lfn.value}`); };
         const lfs = box.querySelector('#lyFsz') as HTMLInputElement | null;
         if (lfs) lfs.oninput = () => { sl.size = Number(lfs.value) || 48; requestStageDraw(); };
         const lfc = box.querySelector('#lyFcol') as HTMLInputElement | null;
@@ -900,6 +954,160 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       body.querySelectorAll<HTMLButtonElement>('[data-mk]').forEach((b) => { b.onclick = () => { mockup = b.dataset.mk as MockupMode; renderPanel(); fitZoom(); requestStageDraw(); }; });
       q<HTMLInputElement>('#fxD1').oninput = (e) => { adj.duo1 = (e.target as HTMLInputElement).value; requestStageDraw(); };
       q<HTMLInputElement>('#fxD2').oninput = (e) => { adj.duo2 = (e.target as HTMLInputElement).value; requestStageDraw(); };
+    } else if (panelTab === 'ai') {
+      const gpu = hasWebGpu();
+      const setProg = (msg: string, pct?: number) => {
+        aiStatus = msg;
+        aiPct = typeof pct === 'number' ? pct : null;
+        const st = box.querySelector('#aiStat');
+        const pf = box.querySelector('#aiProgFill') as HTMLElement | null;
+        if (st) st.textContent = msg;
+        if (pf) pf.style.width = `${aiPct ?? (aiBusy ? 60 : 0)}%`;
+      };
+      const runAiTask = async (fn: () => Promise<void>) => {
+        if (aiBusy) return;
+        aiBusy = true; renderPanel();
+        try { await fn(); }
+        catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setProg(`Error: ${msg}`, 0);
+          ctx.toast(`AI error: ${msg}`);
+        } finally {
+          aiBusy = false; renderPanel();
+        }
+      };
+
+      body.innerHTML = `
+        <div class="pro-sec">
+          <div class="pro-sec-head"><span>Local AI Engine</span><span class="psp-ai-badge${gpu ? '' : ' cpu'}">${gpu ? '⚡ WebGPU' : '🧩 WASM CPU'}</span></div>
+          <div class="small muted" id="aiStat">${esc(aiStatus)}</div>
+          <div class="psp-prog-wrap"><div class="psp-prog-fill" id="aiProgFill" style="width:${aiPct ?? 0}%"></div></div>
+        </div>
+        <div class="pro-sec">
+          <div class="pro-sec-head"><span>Subject &amp; Background</span></div>
+          <div class="pro-grid-2">
+            <button type="button" class="btn btn-sm btn-yellow" id="aiBgMod"${aiBusy ? ' disabled' : ''}>Remove BG (Fast)</button>
+            <button type="button" class="btn btn-sm" id="aiBgRmbg"${aiBusy ? ' disabled' : ''}>RMBG-1.4</button>
+          </div>
+          <button type="button" class="btn btn-sm" id="aiSamBtn"${aiBusy ? ' disabled' : ''}>✧ Click-to-Select Subject (SlimSAM)</button>
+        </div>
+        <div class="pro-sec">
+          <div class="pro-sec-head"><span>Object Erase &amp; Restore</span></div>
+          <button type="button" class="btn btn-sm" id="aiInpaintBtn">Instant Content-Aware Fill (Selection)</button>
+          <button type="button" class="btn btn-sm" id="aiUpscaleBtn"${aiBusy ? ' disabled' : ''}>2× AI Super-Resolution (Swin2SR)</button>
+        </div>
+        <div class="pro-sec">
+          <div class="pro-sec-head"><span>Portrait Bokeh (Depth Anything V2)</span></div>
+          <div class="pro-grid-2">
+            <button type="button" class="btn btn-sm" id="aiDepthBtn"${aiBusy ? ' disabled' : ''}>${cachedDepthMap ? 'Re-scan Depth' : 'Compute Depth'}</button>
+            <button type="button" class="btn btn-sm" id="aiDepthLayer"${cachedDepthMap ? '' : ' disabled'}>Depth → Layer</button>
+          </div>
+          <div class="pro-sl-row"><span>Focus</span><input type="range" min="0" max="1" step="0.02" value="${bokehFocus}" id="aiBkFoc"><span class="mono">${Math.round(bokehFocus * 100)}%</span></div>
+          <div class="pro-sl-row"><span>Blur</span><input type="range" min="2" max="28" value="${bokehBlur}" id="aiBkBlr"><span class="mono">${bokehBlur}px</span></div>
+          <button type="button" class="btn btn-sm" id="aiBokehApply"${cachedDepthMap ? '' : ' disabled'}>Apply Portrait Bokeh</button>
+        </div>
+        <div class="pro-sec">
+          <div class="pro-sec-head"><span>Privacy Face Tools (MediaPipe)</span></div>
+          <div class="pro-grid-2">
+            <button type="button" class="btn btn-sm" id="aiFaceBlur"${aiBusy ? ' disabled' : ''}>Blur Faces</button>
+            <button type="button" class="btn btn-sm" id="aiFacePix"${aiBusy ? ' disabled' : ''}>Pixelate Faces</button>
+          </div>
+        </div>
+        <div class="pro-sec">
+          <div class="pro-sec-head"><span>OCR → Editable Text (Tesseract v7)</span></div>
+          <div class="pro-grid-2">
+            <select class="select" id="aiOcrLang" style="padding:3px;font-size:11.5px">
+              <option value="eng">English</option>
+              <option value="hin">Hindi</option>
+              <option value="spa">Spanish</option>
+              <option value="fra">French</option>
+              <option value="deu">German</option>
+              <option value="jpn">Japanese</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-yellow" id="aiOcrBtn"${aiBusy ? ' disabled' : ''}>Extract Text</button>
+          </div>
+          ${aiLastOcr ? `<textarea class="textarea" rows="3" style="font-size:11px;margin-top:4px">${esc(aiLastOcr)}</textarea>` : ''}
+        </div>`;
+
+      const runBg = (modelId: 'Xenova/modnet' | 'briaai/RMBG-1.4') => runAiTask(async () => {
+        const sl = ensureRasterLayer();
+        pushUndo('AI Remove BG');
+        const mask = await removeBackgroundAI(sl.canvas!, modelId, setProg);
+        sl.mask = mask; sl.maskEnabled = true; sl.maskInverted = false;
+        setProg(`Done — editable mask added (${modelId}).`, 100);
+        renderAll(); ctx.toast('Background removed into editable layer mask!');
+      });
+      q('#aiBgMod').onclick = () => void runBg('Xenova/modnet');
+      q('#aiBgRmbg').onclick = () => void runBg('briaai/RMBG-1.4');
+      q('#aiSamBtn').onclick = () => { setTool('sam'); ctx.toast('Click any object on canvas to select via SlimSAM'); };
+      q('#aiInpaintBtn').onclick = () => {
+        if (!selection) return ctx.toast('Create a selection (RectSel / Lasso / Wand) over the object first');
+        const sl = ensureRasterLayer(); pushUndo('Content-Aware Erase');
+        fastContentAwareFill(sl.canvas!, selection, sl.x, sl.y);
+        selection = null; syncSelBar(); requestStageDraw(); ctx.toast('Object erased using local Content-Aware Fill');
+      };
+      q('#aiUpscaleBtn').onclick = () => void runAiTask(async () => {
+        const src = compositeDocument(layers, docW, docH, bgMode);
+        const up = await upscaleImageAI(src, setProg);
+        pushUndo('AI 2x Upscale');
+        docW = up.width; docH = up.height;
+        layers = [{ id: uid(), name: 'AI Upscaled 2×', type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: 0, y: 0, w: docW, h: docH, rotation: 0, canvas: up }];
+        selId = layers[0].id;
+        setProg(`Upscaled to ${docW}×${docH} px!`, 100);
+        fitZoom(); renderAll(); ctx.toast(`AI upscaled to ${docW}×${docH}`);
+      });
+      q('#aiDepthBtn').onclick = () => void runAiTask(async () => {
+        const src = compositeDocument(layers, docW, docH, bgMode);
+        cachedDepthMap = await estimateDepthCanvasAI(src, setProg);
+        setProg('Depth map ready — tweak Focus/Blur and Apply Bokeh.', 100);
+        ctx.toast('Depth map computed!');
+      });
+      q('#aiDepthLayer').onclick = () => {
+        if (!cachedDepthMap) return;
+        pushUndo('Depth Map Layer');
+        const c = document.createElement('canvas'); c.width = cachedDepthMap.width; c.height = cachedDepthMap.height; c.getContext('2d')!.drawImage(cachedDepthMap, 0, 0);
+        const l: Layer = { id: uid(), name: 'Depth Map', type: 'raster', visible: true, locked: false, opacity: 0.7, blend: 'source-over', x: 0, y: 0, w: docW, h: docH, rotation: 0, canvas: c };
+        layers.push(l); selId = l.id; renderAll();
+      };
+      q<HTMLInputElement>('#aiBkFoc').oninput = (e) => { bokehFocus = Number((e.target as HTMLInputElement).value); renderPanel(); };
+      q<HTMLInputElement>('#aiBkBlr').oninput = (e) => { bokehBlur = Number((e.target as HTMLInputElement).value); renderPanel(); };
+      q('#aiBokehApply').onclick = () => {
+        if (!cachedDepthMap) return;
+        const sl = ensureRasterLayer(); pushUndo('Portrait Bokeh');
+        sl.canvas = applyDepthBokeh(sl.canvas!, cachedDepthMap, bokehFocus, bokehBlur);
+        requestStageDraw(); ctx.toast('Applied AI Portrait Bokeh');
+      };
+      const runFaces = (mode: 'blur' | 'pixelate') => runAiTask(async () => {
+        const sl = ensureRasterLayer(); pushUndo(`Face ${mode}`);
+        const res = await detectAndAnonymizeFaces(sl.canvas!, mode, setProg);
+        sl.canvas = res.out;
+        setProg(`Detected & ${mode}d ${res.count} face(s).`, 100);
+        requestStageDraw(); ctx.toast(`Anonymized ${res.count} face(s)`);
+      });
+      q('#aiFaceBlur').onclick = () => void runFaces('blur');
+      q('#aiFacePix').onclick = () => void runFaces('pixelate');
+      q('#aiOcrBtn').onclick = () => void runAiTask(async () => {
+        const src = compositeDocument(layers, docW, docH, bgMode);
+        const lang = q<HTMLSelectElement>('#aiOcrLang').value;
+        const res = await runOcrOnCanvas(src, lang, setProg);
+        aiLastOcr = res.text;
+        if (res.lines.length) {
+          pushUndo('OCR Text Layers');
+          res.lines.slice(0, 8).forEach((ln, idx) => {
+            layers.push({
+              id: uid(),
+              name: `OCR ${idx + 1}: ${ln.text.slice(0, 14)}`,
+              type: 'text', visible: true, locked: false, opacity: 1, blend: 'source-over',
+              x: ln.x, y: ln.y, w: Math.max(120, ln.w), h: ln.h, rotation: 0,
+              text: ln.text, font: 'Inter, sans-serif', size: Math.max(14, Math.round(ln.h * 0.85)), color: brush.color, bold: true,
+            });
+          });
+          selId = layers[layers.length - 1].id;
+        }
+        try { await navigator.clipboard.writeText(res.text); } catch {}
+        setProg(`OCR done (${res.lines.length} line(s) extracted & copied).`, 100);
+        renderAll(); ctx.toast(`Extracted ${res.lines.length} OCR line(s) as editable text`);
+      });
     } else {
       const exifEntries = activeExif ? Object.entries(activeExif).filter(([, v]) => typeof v !== 'object' && v !== undefined && v !== null).slice(0, 32) : [];
       body.innerHTML = `
@@ -1014,6 +1222,32 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       splitPos = clamp(p.x / cv.width, 0.05, 0.95);
       drag = { kind: 'split' }; cv.setPointerCapture(e.pointerId); drawStage(); return;
     }
+    if (tool === 'pen') {
+      const first = activePath.anchors[0];
+      if (first && activePath.anchors.length > 2 && Math.hypot(p.x - first.x, p.y - first.y) < 12 / zoom) {
+        activePath.closed = true;
+      } else {
+        activePath.anchors.push({ x: p.x, y: p.y, hxOut: 0, hyOut: 0, hxIn: 0, hyIn: 0 });
+        drag = { kind: 'pen', anchorIdx: activePath.anchors.length - 1 };
+        cv.setPointerCapture(e.pointerId);
+      }
+      drawOverlay(); return;
+    }
+    if (tool === 'sam') {
+      const src = compositeDocument(layers, docW, docH, bgMode);
+      q('#pspCursor').textContent = 'Running SlimSAM AI click-select…';
+      void samClickSelect(src, p.x, p.y, (m, pct) => {
+        q('#pspCursor').textContent = `${m}${typeof pct === 'number' ? ` ${pct}%` : ''}`;
+      }).then((sel) => {
+        selection = sel; syncSelBar(); drawOverlay();
+        q('#pspCursor').textContent = 'SlimSAM selection ready';
+        ctx.toast('AI subject selected!');
+      }).catch((err) => {
+        ctx.toast(`SlimSAM error: ${err instanceof Error ? err.message : String(err)}`);
+        q('#pspCursor').textContent = 'SlimSAM failed';
+      });
+      return;
+    }
     if (tool === 'dropper') {
       const gx = clamp(Math.round(p.x), 0, lastComposite.width - 1);
       const gy = clamp(Math.round(p.y), 0, lastComposite.height - 1);
@@ -1118,6 +1352,11 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       marqueeDraft = { x: Math.min(drag.start.x, p.x), y: Math.min(drag.start.y, p.y), w: Math.abs(p.x - drag.start.x), h: Math.abs(p.y - drag.start.y), ellipse: drag.ellipse };
       drawOverlay(); return;
     }
+    if (drag.kind === 'pen') {
+      const a = activePath.anchors[drag.anchorIdx];
+      if (a) { a.hxOut = p.x - a.x; a.hyOut = p.y - a.y; a.hxIn = -a.hxOut; a.hyIn = -a.hyOut; }
+      drawOverlay(); return;
+    }
     if (drag.kind === 'lasso' && lassoPts) { lassoPts.push(p); drawOverlay(); return; }
     if (drag.kind === 'crop') {
       cropRect = { x: Math.min(drag.start.x, p.x), y: Math.min(drag.start.y, p.y), w: Math.abs(p.x - drag.start.x), h: Math.abs(p.y - drag.start.y) };
@@ -1211,11 +1450,57 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     sl.mask = selectionToMaskCanvas(selection); sl.maskEnabled = true; sl.maskInverted = false;
     selection = null; syncSelBar(); renderAll(); ctx.toast('Applied selection as layer mask');
   };
+  q('#selInpaint').onclick = () => {
+    if (!selection) return;
+    const sl = ensureRasterLayer(); pushUndo('Content-Aware Erase');
+    fastContentAwareFill(sl.canvas!, selection, sl.x, sl.y);
+    selection = null; syncSelBar(); requestStageDraw(); ctx.toast('Object erased (Content-Aware Fill)');
+  };
   q('#selClear').onclick = () => {
     const sl = getLayer(); if (!sl || sl.type !== 'raster' || !sl.canvas || !selection) return;
     pushUndo('Clear Selection'); clearSelectedPixels(sl.canvas, selection, sl.x, sl.y); requestStageDraw();
   };
   q('#selNone').onclick = () => { selection = null; syncSelBar(); drawOverlay(); };
+
+  // Vector Pen Path actions
+  q('#penClose').onclick = () => { if (activePath.anchors.length > 2) { activePath.closed = !activePath.closed; drawOverlay(); } };
+  q('#penClear').onclick = () => { activePath = { anchors: [], closed: false }; drawOverlay(); };
+  q('#penToSel').onclick = () => {
+    if (activePath.anchors.length < 3) return ctx.toast('Place at least 3 anchors first');
+    selection = pathToSelection(activePath, docW, docH, brush.feather); syncSelBar(); drawOverlay(); ctx.toast('Path converted to selection');
+  };
+  q('#penToLayer').onclick = () => {
+    if (activePath.anchors.length < 2) return ctx.toast('Place at least 2 anchors first');
+    pushUndo('Path to Layer');
+    const c = pathToRasterCanvas(activePath, docW, docH, brush.color, brush.bgColor, Math.max(2, Math.round(brush.size / 4)), activePath.closed);
+    const l: Layer = { id: uid(), name: 'Vector Path', type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: 0, y: 0, w: docW, h: docH, rotation: 0, canvas: c };
+    layers.push(l); selId = l.id; activePath = { anchors: [], closed: false }; renderAll(); ctx.toast('Path rasterized to layer');
+  };
+  q('#penSvg').onclick = () => {
+    if (activePath.anchors.length < 2) return ctx.toast('Place at least 2 anchors first');
+    ctx.downloadText(pathToSvg(activePath, docW, docH, brush.color, brush.bgColor, Math.max(2, Math.round(brush.size / 4)), activePath.closed), 'vector-path.svg', 'image/svg+xml');
+  };
+
+  // Phase 2 Topbar modals: Save for Web & Actions/Batch
+  q('#pspSfwBtn').onclick = () => {
+    const raw = compositeDocument(layers, docW, docH, bgMode);
+    const fin = applyGlobalAdjustments(raw, lastComposite, adj, activeLut, wm);
+    openSaveForWebModal({ bg: q('#pspModalBg'), box: q('#pspModalBox'), ctx }, fin);
+  };
+  q('#pspActionsBtn').onclick = () => {
+    openActionsModal(
+      { bg: q('#pspModalBg'), box: q('#pspModalBox'), ctx },
+      () => applyGlobalAdjustments(compositeDocument(layers, docW, docH, bgMode), lastComposite, adj, activeLut, wm),
+      (out, label) => {
+        pushUndo(label);
+        docW = out.width; docH = out.height; adj = defaultAdjustments(); activeLut = null;
+        layers = [{ id: uid(), name: label, type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: 0, y: 0, w: docW, h: docH, rotation: 0, canvas: out }];
+        selId = layers[0].id; fitZoom(); renderAll(); ctx.toast(`Applied ${label}`);
+      },
+      savedActions,
+      (next) => { savedActions = next; },
+    );
+  };
 
   // Crop
   q('#pspApplyCrop').onclick = () => {
@@ -1265,6 +1550,17 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
   };
 
   const openFileSmart = async (file: File, asNewDoc: boolean) => {
+    if (asNewDoc && RAW_EXT_RE.test(file.name)) {
+      await openRawDevelopModal({ bg: q('#pspModalBg'), box: q('#pspModalBox'), ctx }, file, (cvOut, exif, label) => {
+        docW = cvOut.width; docH = cvOut.height; adj = defaultAdjustments(); activeLut = null; activeExif = exif;
+        mockup = 'none'; cropRect = null; selection = null; editingMask = false;
+        layers = [{ id: uid(), name: file.name, type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: 0, y: 0, w: docW, h: docH, rotation: 0, canvas: cvOut }];
+        selId = layers[0].id; undoStack = []; redoStack = [];
+        drawStage(); fitZoom(); renderAll(); scheduleAutosave();
+        ctx.toast(`Developed ${label}: ${file.name}`);
+      });
+      return;
+    }
     q('#pspCursor').textContent = `Decoding ${file.name}…`;
     try {
       const dec = await decodeAnyImageFile(file);
@@ -1428,7 +1724,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     if ((e.ctrlKey || e.metaKey) && k === 'm') { e.preventDefault(); panelTab = 'color'; renderPanel(); return; }
     if (k === 'delete' || k === 'backspace') { if (selection) { q('#selClear').click(); return; } }
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      const map: Record<string, ToolId> = { v: 'move', c: 'crop', m: e.shiftKey ? 'marquee-ellipse' : 'marquee-rect', l: 'lasso', w: 'wand', b: 'brush', e: 'eraser', s: 'clone', j: 'heal', o: e.shiftKey ? 'burn' : 'dodge', r: 'sponge', g: e.shiftKey ? 'bucket' : 'gradient', t: 'text', u: 'rect', a: 'arrow', x: 'pixelbox', i: 'dropper' };
+      const map: Record<string, ToolId> = { v: 'move', c: 'crop', m: e.shiftKey ? 'marquee-ellipse' : 'marquee-rect', l: 'lasso', w: 'wand', k: 'sam', p: 'pen', b: 'brush', e: 'eraser', s: 'clone', j: 'heal', o: e.shiftKey ? 'burn' : 'dodge', r: 'sponge', g: e.shiftKey ? 'bucket' : 'gradient', t: 'text', u: 'rect', a: 'arrow', x: 'pixelbox', i: 'dropper' };
       if (map[k]) setTool(map[k]);
     }
   };
