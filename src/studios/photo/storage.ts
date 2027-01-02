@@ -72,10 +72,11 @@ export async function dataUrlToCanvas(dataUrl: string): Promise<HTMLCanvasElemen
 export async function serializeLayersAsBlobs(layers: Layer[]): Promise<SerializedLayer[]> {
   const out: SerializedLayer[] = [];
   for (const l of layers) {
-    const { canvas, mask, ...rest } = l;
+    const { canvas, mask, smartSource, ...rest } = l;
     const item: SerializedLayer = { ...rest };
     if (canvas) item.canvasBlob = await canvasToBlob(canvas);
     if (mask) item.maskBlob = await canvasToBlob(mask);
+    if (smartSource) item.smartSourceBlob = await canvasToBlob(smartSource);
     out.push(item);
   }
   return out;
@@ -84,12 +85,14 @@ export async function serializeLayersAsBlobs(layers: Layer[]): Promise<Serialize
 export async function deserializeLayers(serialized: SerializedLayer[]): Promise<Layer[]> {
   const out: Layer[] = [];
   for (const s of serialized) {
-    const { canvasBlob, maskBlob, dataUrl, maskDataUrl, ...rest } = s;
+    const { canvasBlob, maskBlob, smartSourceBlob, dataUrl, maskDataUrl, smartSourceDataUrl, ...rest } = s;
     const l: Layer = { ...rest };
     if (canvasBlob) l.canvas = await blobToCanvas(canvasBlob);
     else if (dataUrl) l.canvas = await dataUrlToCanvas(dataUrl);
     if (maskBlob) l.mask = await blobToCanvas(maskBlob);
     else if (maskDataUrl) l.mask = await dataUrlToCanvas(maskDataUrl);
+    if (smartSourceBlob) l.smartSource = await blobToCanvas(smartSourceBlob);
+    else if (smartSourceDataUrl) l.smartSource = await dataUrlToCanvas(smartSourceDataUrl);
     out.push(l);
   }
   return out;

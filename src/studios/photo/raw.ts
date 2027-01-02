@@ -1,4 +1,4 @@
-export const RAW_EXT_RE = /\.(dng|cr2|cr3|nef|nrw|arw|sr2|srf|raf|orf|ori|rw2|rwl|pef|ptx|srw|3fr|iiq|erf|mef|mos|gpr)$/i;
+export { RAW_EXT_RE } from './types';
 
 export interface RawDecodeResult {
   canvas: HTMLCanvasElement;

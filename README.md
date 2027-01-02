@@ -2,7 +2,7 @@
 
 > **Next-generation, unconstrained web utility platform** — migrated from [iSmartUtilityKit Classic v4.1](https://github.com/Rakesh443/ismartutilitykit) (`160` offline tools, `8` Pro Workbenches, HTML Page Builder & HTML File Editor).
 
-**Status:** Planning & Baseline Migration. This repository currently contains the complete **iSmartUtilityKit v4.1** codebase (`160` working tools) as its starting point. Unlike Classic — which is intentionally locked to zero external CDNs, zero backend services, and a compact single-file offline bundle — **iSmartUtilityKit Pro removes those constraints** so we can upgrade every studio into true desktop-grade software powered by best-in-class open-source libraries, WebAssembly (WASM), WebGPU/AI models, and optional cloud/API services.
+**Status:** **Photo Studio Pro v5.0 (Phases 1–5) shipped on `dev`** — built on **Vite 8 + TypeScript 7** with lazy-loaded WASM codecs (`ag-psd`, `libheif-js`, `utif2`, `exifr`, `pica`, `@jsquash/*`, `flashraw`), non-destructive layers/masks/Smart Objects, RGB Curves/Levels/8-Band HSL/3-way Color Wheels/`.cube` LUTs, **Liquify & 4-Corner Perspective Warp**, **Smart Snapping Guides / Rulers / Grid / CMYK Soft-Proofing / Text Tracking & Arc Warp**, **SVG Trace**, **Local WebGPU AI (`q8`)** (`MODNet`, `RMBG-1.4`, `SlimSAM`, `DepthV2`, `Swin2SR`, `MediaPipe`, `Tesseract v7`) + instant offline cutout, and **Optional BYO-key Cloud AI** (OpenAI Images / Gemini / Custom). All other studios remain on the v4.1 baseline (`160` tools) pending v5 rebuilds. Firebase Hosting config (`firebase.json`) is ready (`npm run deploy:firebase`).
 
 ---
 

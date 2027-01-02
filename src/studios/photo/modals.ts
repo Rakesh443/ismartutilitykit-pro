@@ -2,7 +2,6 @@ import type { ToolContext } from '../../types/globals';
 import { Adjustments, Layer, PRESETS, defaultAdjustments, uid } from './types';
 import { applyGlobalAdjustments } from './engine';
 import { ExportFormat } from './codecs';
-import { decodeRawFile } from './raw';
 import { encodeSfwPane, SFW_PANES_2UP, SFW_PANES_4UP, SfwPaneResult } from './saveForWeb';
 import {
   ActionSet,
@@ -26,6 +25,15 @@ import {
   loadCloudConfig,
   saveCloudConfig,
 } from './cloudAi';
+import {
+  LiquifyMode,
+  Point2D,
+  applyLiquifyBrush,
+  applyPerspectiveWarp,
+  createLiquifyField,
+  renderLiquify,
+  resetLiquifyField,
+} from './warp';
 
 export interface ModalHost {
   bg: HTMLElement;
@@ -149,6 +157,7 @@ export async function openRawDevelopModal(
   q('#rawX').onclick = () => bg.classList.add('hidden');
 
   try {
+    const { decodeRawFile } = await import('./raw');
     const raw = await decodeRawFile(file);
     const devAdj: Adjustments = defaultAdjustments();
     const wmOff = { on: false, text: '', pos: 'br' as const, opacity: 0, color: '#fff', size: 20 };
@@ -640,4 +649,241 @@ export function openCloudAiModal(
   };
   render();
 }
+
+/** Interactive Liquify Mesh Warp Modal (Push / Bloat / Pinch / Twirl / Reconstruct) */
+export function openLiquifyModal(
+  host: ModalHost,
+  srcCanvas: HTMLCanvasElement,
+  onCommit: (out: HTMLCanvasElement) => void,
+): void {
+  const { bg, box, ctx } = host;
+  bg.classList.remove('hidden');
+  bg.onclick = (e) => { if (e.target === bg) bg.classList.add('hidden'); };
+  box.style.maxWidth = '760px';
+
+  // Work at responsive preview resolution for smooth 60fps sculpting, replay field at full res on commit
+  const maxPrev = 640;
+  const sc = Math.min(1, maxPrev / Math.max(srcCanvas.width, srcCanvas.height));
+  const pw = Math.max(16, Math.round(srcCanvas.width * sc));
+  const ph = Math.max(16, Math.round(srcCanvas.height * sc));
+  const prevSrc = document.createElement('canvas');
+  prevSrc.width = pw; prevSrc.height = ph;
+  prevSrc.getContext('2d')!.drawImage(srcCanvas, 0, 0, pw, ph);
+
+  const field = createLiquifyField(pw, ph, 56);
+  let mode: LiquifyMode = 'push';
+  let brushR = 64;
+  let strength = 0.7;
+
+  const modes: [LiquifyMode, string][] = [
+    ['push', '↗ Push'],
+    ['bloat', '◉ Bloat'],
+    ['pinch', '◎ Pinch'],
+    ['twirl', '↻ Twirl'],
+    ['twirlCCW', '↺ CCWT'],
+    ['reconstruct', '⟲ Restore'],
+  ];
+
+  box.innerHTML = `<div class="toolbar" style="justify-content:space-between">
+      <strong>Liquify Studio (Phase 5 Mesh Warp)</strong>
+      <button type="button" class="api-x-btn" id="lqX">×</button>
+    </div>
+    <div class="toolbar" style="gap:5px;flex-wrap:wrap">
+      ${modes.map(([k, l]) => `<button type="button" class="pro-chip${mode === k ? ' active' : ''}" data-lqm="${k}">${l}</button>`).join('')}
+      <label class="small" style="margin-left:auto">Size <span class="mono" id="lqSzV">${brushR}</span> <input type="range" id="lqSz" min="18" max="180" value="${brushR}" style="width:82px;vertical-align:middle"></label>
+      <label class="small">Str <input type="range" id="lqSt" min="10" max="100" value="${Math.round(strength * 100)}" style="width:72px;vertical-align:middle"></label>
+    </div>
+    <div class="psp-warp-stage">
+      <canvas id="lqCv" width="${pw}" height="${ph}"></canvas>
+    </div>
+    <div class="toolbar" style="justify-content:space-between;gap:6px">
+      <span class="small muted">Click &amp; drag directly on the image to sculpt pixels cleanly.</span>
+      <span class="toolbar" style="gap:6px">
+        <button type="button" class="btn btn-sm" id="lqReset">Reset</button>
+        <button type="button" class="btn btn-sm" id="lqCancel">Cancel</button>
+        <button type="button" class="btn btn-sm btn-yellow" id="lqApply">Apply Liquify</button>
+      </span>
+    </div>`;
+
+  const q = <T extends HTMLElement = HTMLElement>(s: string) => box.querySelector(s) as T;
+  const cv = q<HTMLCanvasElement>('#lqCv');
+  renderLiquify(prevSrc, cv, field);
+
+  box.querySelectorAll<HTMLButtonElement>('[data-lqm]').forEach((b) => {
+    b.onclick = () => {
+      mode = b.dataset.lqm as LiquifyMode;
+      box.querySelectorAll('[data-lqm]').forEach((x) => x.classList.toggle('active', x === b));
+    };
+  });
+  q<HTMLInputElement>('#lqSz').oninput = (e) => { brushR = Number((e.target as HTMLInputElement).value); q('#lqSzV').textContent = String(brushR); };
+  q<HTMLInputElement>('#lqSt').oninput = (e) => { strength = Number((e.target as HTMLInputElement).value) / 100; };
+  q('#lqReset').onclick = () => { resetLiquifyField(field); renderLiquify(prevSrc, cv, field); };
+  q('#lqX').onclick = () => bg.classList.add('hidden');
+  q('#lqCancel').onclick = () => bg.classList.add('hidden');
+
+  let dragging = false;
+  let last = { x: 0, y: 0 };
+  let raf = 0;
+  const pt = (e: PointerEvent) => {
+    const r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (pw / Math.max(1, r.width)), y: (e.clientY - r.top) * (ph / Math.max(1, r.height)) };
+  };
+  const schedule = () => {
+    if (raf) return;
+    raf = window.requestAnimationFrame(() => { raf = 0; renderLiquify(prevSrc, cv, field); });
+  };
+
+  cv.onpointerdown = (e) => {
+    dragging = true;
+    last = pt(e);
+    cv.setPointerCapture(e.pointerId);
+    applyLiquifyBrush(field, mode, last.x, last.y, last.x, last.y, brushR, strength);
+    schedule();
+  };
+  cv.onpointermove = (e) => {
+    if (!dragging) return;
+    const p = pt(e);
+    applyLiquifyBrush(field, mode, p.x, p.y, last.x, last.y, brushR, strength);
+    last = p;
+    schedule();
+  };
+  cv.onpointerup = () => { dragging = false; };
+
+  q('#lqApply').onclick = () => {
+    const fullField = {
+      w: srcCanvas.width,
+      h: srcCanvas.height,
+      gw: field.gw,
+      gh: field.gh,
+      dx: field.dx.map((v) => v / sc),
+      dy: field.dy.map((v) => v / sc),
+    };
+    const out = document.createElement('canvas');
+    renderLiquify(srcCanvas, out, fullField);
+    onCommit(out);
+    bg.classList.add('hidden');
+    ctx.toast('Applied Liquify mesh warp!');
+  };
+}
+
+/** Interactive 4-Corner Perspective Warp / Homography Modal */
+export function openPerspectiveModal(
+  host: ModalHost,
+  srcCanvas: HTMLCanvasElement,
+  onCommit: (out: HTMLCanvasElement) => void,
+): void {
+  const { bg, box, ctx } = host;
+  bg.classList.remove('hidden');
+  bg.onclick = (e) => { if (e.target === bg) bg.classList.add('hidden'); };
+  box.style.maxWidth = '740px';
+
+  const maxPrev = 600;
+  const sc = Math.min(1, maxPrev / Math.max(srcCanvas.width, srcCanvas.height));
+  const pw = Math.max(16, Math.round(srcCanvas.width * sc));
+  const ph = Math.max(16, Math.round(srcCanvas.height * sc));
+  const prevSrc = document.createElement('canvas');
+  prevSrc.width = pw; prevSrc.height = ph;
+  prevSrc.getContext('2d')!.drawImage(srcCanvas, 0, 0, pw, ph);
+
+  let quad: [Point2D, Point2D, Point2D, Point2D] = [
+    { x: 0, y: 0 },
+    { x: pw, y: 0 },
+    { x: pw, y: ph },
+    { x: 0, y: ph },
+  ];
+
+  box.innerHTML = `<div class="toolbar" style="justify-content:space-between">
+      <strong>Perspective Warp (4-Corner Homography)</strong>
+      <button type="button" class="api-x-btn" id="pwX">×</button>
+    </div>
+    <div class="toolbar" style="gap:5px;flex-wrap:wrap">
+      <button type="button" class="pro-chip" id="pwKeyV">Keystone Top</button>
+      <button type="button" class="pro-chip" id="pwTiltL">Tilt Left</button>
+      <button type="button" class="pro-chip" id="pwTiltR">Tilt Right</button>
+      <button type="button" class="pro-chip" id="pwReset">Reset Corners</button>
+    </div>
+    <div class="psp-warp-stage">
+      <canvas id="pwCv" width="${pw}" height="${ph}"></canvas>
+    </div>
+    <div class="toolbar" style="justify-content:space-between;gap:6px">
+      <span class="small muted">Drag the 4 yellow corner pins to tilt, skew, or correct building perspective.</span>
+      <span class="toolbar" style="gap:6px">
+        <button type="button" class="btn btn-sm" id="pwCancel">Cancel</button>
+        <button type="button" class="btn btn-sm btn-yellow" id="pwApply">Apply Perspective</button>
+      </span>
+    </div>`;
+
+  const q = <T extends HTMLElement = HTMLElement>(s: string) => box.querySelector(s) as T;
+  const cv = q<HTMLCanvasElement>('#pwCv');
+
+  const draw = () => {
+    applyPerspectiveWarp(prevSrc, quad, cv);
+    const g = cv.getContext('2d')!;
+    g.save();
+    g.strokeStyle = '#38bdf8';
+    g.lineWidth = 2;
+    g.setLineDash([6, 4]);
+    g.beginPath();
+    g.moveTo(quad[0].x, quad[0].y);
+    quad.slice(1).forEach((p) => g.lineTo(p.x, p.y));
+    g.closePath();
+    g.stroke();
+    g.setLineDash([]);
+    quad.forEach((p, idx) => {
+      const px = Math.max(10, Math.min(pw - 10, p.x));
+      const py = Math.max(10, Math.min(ph - 10, p.y));
+      g.fillStyle = '#facc15';
+      g.strokeStyle = '#0f172a';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(px, py, 9, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#0f172a';
+      g.font = 'bold 9px system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(String(idx + 1), px, py + 0.5);
+    });
+    g.restore();
+  };
+  draw();
+
+  let activeIdx = -1;
+  const pt = (e: PointerEvent) => {
+    const r = cv.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(pw, (e.clientX - r.left) * (pw / Math.max(1, r.width)))), y: Math.max(0, Math.min(ph, (e.clientY - r.top) * (ph / Math.max(1, r.height)))) };
+  };
+  cv.onpointerdown = (e) => {
+    const p = pt(e);
+    activeIdx = quad.findIndex((c) => Math.hypot(c.x - p.x, c.y - p.y) <= 18);
+    if (activeIdx >= 0) cv.setPointerCapture(e.pointerId);
+  };
+  cv.onpointermove = (e) => {
+    if (activeIdx < 0) return;
+    quad[activeIdx] = pt(e);
+    draw();
+  };
+  cv.onpointerup = () => { activeIdx = -1; };
+
+  q('#pwKeyV').onclick = () => { quad = [{ x: pw * 0.14, y: ph * 0.04 }, { x: pw * 0.86, y: ph * 0.04 }, { x: pw, y: ph }, { x: 0, y: ph }]; draw(); };
+  q('#pwTiltL').onclick = () => { quad = [{ x: pw * 0.04, y: ph * 0.1 }, { x: pw * 0.94, y: 0 }, { x: pw * 0.94, y: ph }, { x: pw * 0.04, y: ph * 0.9 }]; draw(); };
+  q('#pwTiltR').onclick = () => { quad = [{ x: pw * 0.06, y: 0 }, { x: pw * 0.96, y: ph * 0.1 }, { x: pw * 0.96, y: ph * 0.9 }, { x: pw * 0.06, y: ph }]; draw(); };
+  q('#pwReset').onclick = () => { quad = [{ x: 0, y: 0 }, { x: pw, y: 0 }, { x: pw, y: ph }, { x: 0, y: ph }]; draw(); };
+  q('#pwX').onclick = () => bg.classList.add('hidden');
+  q('#pwCancel').onclick = () => bg.classList.add('hidden');
+  q('#pwApply').onclick = () => {
+    const fullQuad: [Point2D, Point2D, Point2D, Point2D] = [
+      { x: quad[0].x / sc, y: quad[0].y / sc },
+      { x: quad[1].x / sc, y: quad[1].y / sc },
+      { x: quad[2].x / sc, y: quad[2].y / sc },
+      { x: quad[3].x / sc, y: quad[3].y / sc },
+    ];
+    const out = applyPerspectiveWarp(srcCanvas, fullQuad);
+    onCommit(out);
+    bg.classList.add('hidden');
+    ctx.toast('Applied 4-corner perspective warp!');
+  };
+}
+
 

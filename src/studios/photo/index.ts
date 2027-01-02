@@ -15,6 +15,7 @@ import {
   MockupMode,
   PRESETS,
   PanelTab,
+  RAW_EXT_RE,
   ToolId,
   WatermarkConfig,
   clamp,
@@ -80,8 +81,24 @@ import {
   pathToSvg,
 } from './paths';
 import { fastContentAwareFill } from './inpaint';
-import { RAW_EXT_RE } from './raw';
-import { CloudModalMode, openActionsModal, openCloudAiModal, openRawDevelopModal, openSaveForWebModal } from './modals';
+import {
+  CloudModalMode,
+  openActionsModal,
+  openCloudAiModal,
+  openLiquifyModal,
+  openPerspectiveModal,
+  openRawDevelopModal,
+  openSaveForWebModal,
+} from './modals';
+import {
+  PROOF_LABELS,
+  ProofMode,
+  SnapGuide,
+  applySoftProof,
+  computeSnapGuides,
+  drawRuler,
+  traceCanvasToSvg,
+} from './proofing';
 import {
   ConnectivityProbeResult,
   applyDepthBokeh,
@@ -213,6 +230,12 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
   let aiProbeResults: ConnectivityProbeResult[] | null = null;
   let aiProbeBusy = false;
   let aiShowMirror = false;
+  let showRulers = true;
+  let showGrid = false;
+  let snapEnabled = true;
+  let proofMode: ProofMode = 'none';
+  let activeGuides: SnapGuide[] = [];
+  let cursorDoc: { x: number; y: number } | null = null;
   let rawComposite = document.createElement('canvas');
   let lastComposite = document.createElement('canvas');
   let dashOffset = 0;
@@ -272,6 +295,11 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       <label class="small">Hard <input type="range" id="pspHard" min="0" max="1" step="0.05" value="${brush.hardness}" style="width:52px;vertical-align:middle"></label>
       <label class="small">Op <input type="range" id="pspOp" min="0.05" max="1" step="0.05" value="${brush.opacity}" style="width:52px;vertical-align:middle"></label>
       <label class="small">Tol <input type="number" class="input" id="pspTol" min="4" max="150" value="${brush.wandTol}" style="width:46px;padding:1px 4px;font-size:11px"></label>
+      <span class="psp-sel-pills" style="background:rgba(99,102,241,0.08);border-color:rgba(99,102,241,0.28)">
+        <button type="button" class="wb-btn active" id="pspRulBtn" title="Toggle pixel rulers">Rulers</button>
+        <button type="button" class="wb-btn" id="pspGridBtn" title="Toggle rule-of-thirds &amp; pixel grid">Grid</button>
+        <button type="button" class="wb-btn active" id="pspSnapBtn" title="Smart snapping guides (hold Alt while dragging to bypass)">Snap</button>
+      </span>
       <span class="psp-sel-pills hidden" id="pspSelBar">
         <button type="button" class="wb-btn" id="selInv" title="Invert selection (Ctrl+Shift+I)">Inv</button>
         <button type="button" class="wb-btn" id="selGrow" title="Expand 4px">+4</button>
@@ -299,7 +327,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       <span class="hidden" id="pspMaskBadge" style="font-size:11px;font-weight:800;color:#b45309">Editing MASK</span>
       <button type="button" class="btn btn-sm btn-yellow hidden" id="pspApplyCrop">Apply Crop</button>
       <button type="button" class="btn btn-sm hidden" id="pspCancelCrop">Cancel</button>
-      <span class="small muted" id="pspHint" style="margin-left:auto">Handles: drag corners/knob · Space+drag pan · Ctrl+Z/J/M/D</span>
+      <span class="small muted" id="pspHint" style="margin-left:auto">Handles: drag corners/knob · Ctrl+Wheel zoom · Alt bypass snap</span>
     </div>
 
     <div class="pro-work-3">
@@ -311,12 +339,17 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
         ).join('')}
       </aside>
 
-      <main class="pro-viewport" id="pspViewport">
-        <div class="psp-canvas-stage" id="pspStage">
-          <canvas id="pspCv"></canvas>
-          <canvas id="pspOverlay"></canvas>
-        </div>
-      </main>
+      <div class="psp-vp-shell" id="pspVpShell">
+        <div class="psp-ruler-corner">px</div>
+        <canvas class="psp-ruler-h" id="pspRulerH"></canvas>
+        <canvas class="psp-ruler-v" id="pspRulerV"></canvas>
+        <main class="pro-viewport" id="pspViewport">
+          <div class="psp-canvas-stage" id="pspStage">
+            <canvas id="pspCv"></canvas>
+            <canvas id="pspOverlay"></canvas>
+          </div>
+        </main>
+      </div>
 
       <aside class="pro-panel">
         <div class="pro-panel-tabs">
@@ -333,6 +366,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
 
     <div class="pro-status">
       <span class="mono" id="pspDim">${docW} × ${docH} px · 0 layer(s)</span>
+      <span id="pspProofSlot"></span>
       <span class="small muted" id="pspCursor">Ready · IndexedDB autosave active</span>
     </div>
 
@@ -460,17 +494,77 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     });
   };
 
+  const drawRulers = () => {
+    const vp = q('#pspViewport');
+    const shell = q('#pspVpShell');
+    const rh = box.querySelector('#pspRulerH') as HTMLCanvasElement | null;
+    const rv = box.querySelector('#pspRulerV') as HTMLCanvasElement | null;
+    if (!vp || !shell || !rh || !rv) return;
+    shell.classList.toggle('no-rulers', !showRulers);
+    if (!showRulers) return;
+    const vpRect = vp.getBoundingClientRect();
+    const cvRect = cv.getBoundingClientRect();
+    const { pad, chr } = getMockupMetrics(mockup);
+    const ox = cvRect.left - vpRect.left + pad * zoom;
+    const oy = cvRect.top - vpRect.top + (pad + chr) * zoom;
+    drawRuler(rh, 'h', vp.clientWidth, ox, zoom, cursorDoc ? cursorDoc.x : null);
+    drawRuler(rv, 'v', vp.clientHeight, oy, zoom, cursorDoc ? cursorDoc.y : null);
+  };
+
   const drawOverlay = () => {
     const { pad, chr } = getMockupMetrics(mockup);
     ov.width = cv.width; ov.height = cv.height;
     const g = ov.getContext('2d')!;
     g.clearRect(0, 0, ov.width, ov.height);
 
+    // Optional alignment grid + rule of thirds
+    if (showGrid) {
+      g.save();
+      const step = Math.max(20, docW > 1600 ? 100 : 50);
+      g.strokeStyle = 'rgba(56,189,248,0.22)';
+      g.lineWidth = Math.max(0.75, 1 / zoom);
+      g.beginPath();
+      for (let x = step; x < docW; x += step) { g.moveTo(pad + x, pad + chr); g.lineTo(pad + x, pad + chr + docH); }
+      for (let y = step; y < docH; y += step) { g.moveTo(pad, pad + chr + y); g.lineTo(pad + docW, pad + chr + y); }
+      g.stroke();
+      // Rule of thirds accent lines
+      g.strokeStyle = 'rgba(250,204,21,0.45)';
+      g.setLineDash([4 / zoom, 4 / zoom]);
+      g.beginPath();
+      for (let i = 1; i <= 2; i++) {
+        g.moveTo(pad + (docW * i) / 3, pad + chr); g.lineTo(pad + (docW * i) / 3, pad + chr + docH);
+        g.moveTo(pad, pad + chr + (docH * i) / 3); g.lineTo(pad + docW, pad + chr + (docH * i) / 3);
+      }
+      g.stroke();
+      g.restore();
+    }
+
     // Active layer transform box + resize/rotate handles
     const sl = getLayer();
     if (sl && tool === 'move' && !splitCompare && !cropRect && sl.type !== 'fill' && sl.type !== 'group' && sl.type !== 'adjustment') {
       drawTransformBox(g, sl, pad, pad + chr, zoom);
     }
+
+    // Smart snapping guides during Move drag
+    if (activeGuides.length) {
+      g.save();
+      g.lineWidth = Math.max(1, 1.5 / zoom);
+      g.setLineDash([5 / zoom, 3 / zoom]);
+      for (const guide of activeGuides) {
+        g.strokeStyle = guide.kind === 'doc' ? '#ec4899' : '#06b6d4';
+        g.beginPath();
+        if (guide.axis === 'x') {
+          g.moveTo(pad + guide.pos, pad + chr);
+          g.lineTo(pad + guide.pos, pad + chr + docH);
+        } else {
+          g.moveTo(pad, pad + chr + guide.pos);
+          g.lineTo(pad + docW, pad + chr + guide.pos);
+        }
+        g.stroke();
+      }
+      g.restore();
+    }
+
     // Crop overlay
     if (cropRect) {
       g.save();
@@ -544,9 +638,17 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
   const drawStage = () => {
     rawComposite = compositeDocument(layers, docW, docH, bgMode);
     const fin = applyGlobalAdjustments(rawComposite, lastComposite, adj, activeLut, wm);
+    let displayFin = fin;
+    if (proofMode !== 'none') {
+      const pc = document.createElement('canvas');
+      pc.width = fin.width; pc.height = fin.height;
+      pc.getContext('2d')!.drawImage(fin, 0, 0);
+      applySoftProof(pc, proofMode);
+      displayFin = pc;
+    }
     const { pad, chr } = getMockupMetrics(mockup);
-    cv.width = fin.width + pad * 2;
-    cv.height = fin.height + pad * 2 + chr;
+    cv.width = displayFin.width + pad * 2;
+    cv.height = displayFin.height + pad * 2 + chr;
     const g = cv.getContext('2d')!;
     g.clearRect(0, 0, cv.width, cv.height);
 
@@ -557,7 +659,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       g.save(); g.shadowColor = 'rgba(0,0,0,0.34)'; g.shadowBlur = 32; g.shadowOffsetY = 16;
       g.fillStyle = mockup === 'phone' ? '#111827' : '#f1f5f9';
       g.beginPath();
-      g.roundRect(pad - (mockup === 'phone' ? 12 : 0), pad - (mockup === 'phone' ? 12 : 0), fin.width + (mockup === 'phone' ? 24 : 0), fin.height + chr + (mockup === 'phone' ? 24 : 0), mockup === 'phone' ? 28 : 12);
+      g.roundRect(pad - (mockup === 'phone' ? 12 : 0), pad - (mockup === 'phone' ? 12 : 0), displayFin.width + (mockup === 'phone' ? 24 : 0), displayFin.height + chr + (mockup === 'phone' ? 24 : 0), mockup === 'phone' ? 28 : 12);
       g.fill(); g.restore();
       if (mockup === 'macos') {
         ['#ef4444', '#f59e0b', '#22c55e'].forEach((c, i) => {
@@ -565,7 +667,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
         });
       }
     }
-    g.drawImage(fin, pad, pad + chr);
+    g.drawImage(displayFin, pad, pad + chr);
 
     if (splitCompare && mockup === 'none') {
       const sx = Math.round(cv.width * splitPos);
@@ -577,8 +679,11 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
 
     applyCanvasDisplaySize();
     drawOverlay();
-    drawHistogram(fin);
+    drawRulers();
+    drawHistogram(displayFin);
     q('#pspDim').textContent = `${docW} × ${docH} px · ${layers.length} layer(s) · ${Math.round(zoom * 100)}%${selection ? ' · SEL' : ''}`;
+    const pSlot = q('#pspProofSlot');
+    if (pSlot) pSlot.innerHTML = proofMode !== 'none' ? `<span class="psp-proof-pill">Proof: ${esc(PROOF_LABELS[proofMode])}</span>` : '';
   };
 
   const requestStageDraw = () => {
@@ -711,8 +816,17 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
             <button type="button" class="pro-chip" id="lutExport">Export .cube</button>
           </div>
           ${activeLut ? `<div class="small muted">${esc(activeLut.name)} (${activeLut.size}³)</div><div class="pro-sl-row"><span>Mix %</span><input type="range" min="0" max="100" value="${adj.lutStrength}" id="lutMix"><span class="mono" id="lutMixV">${adj.lutStrength}</span></div>` : ''}
+        </div>
+        <div class="pro-sec"><div class="pro-sec-head"><span>Soft-Proof &amp; Gamut (Preview Only)</span></div>
+          <div class="pro-grid-3">
+            ${(['none', 'cmyk', 'cmyk-gamut', 'p3-vivid', 'grayscale'] as ProofMode[]).map((pm) => `<button type="button" class="pro-chip${proofMode === pm ? ' active' : ''}" data-proof="${pm}">${PROOF_LABELS[pm]}</button>`).join('')}
+          </div>
+          <div class="small muted">${proofMode === 'cmyk-gamut' ? 'Magenta highlights neon pixels that may clip in CMYK print.' : proofMode === 'cmyk' ? 'Simulating coated print gamut compression (non-destructive).' : 'Preview print/wide-gamut behavior without altering exports.'}</div>
         </div>`;
 
+      body.querySelectorAll<HTMLButtonElement>('[data-proof]').forEach((b) => {
+        b.onclick = () => { proofMode = b.dataset.proof as ProofMode; renderPanel(); drawStage(); };
+      });
       body.querySelectorAll<HTMLButtonElement>('[data-cch]').forEach((b) => {
         b.onclick = () => { activeCurveCh = b.dataset.cch as CurveChannel; renderPanel(); };
       });
@@ -839,9 +953,25 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
             <button type="button" class="pro-chip" id="lyInvMask">${sl.maskInverted ? 'Un-Invert' : 'Invert'}</button>
             <button type="button" class="pro-chip" id="lyDelMask">Drop Mask</button>
           </div>` : ''}
+          ${sl.type === 'raster' ? `<div class="pro-grid-2">
+            <button type="button" class="pro-chip${sl.isSmartObject ? ' active' : ''}" id="lySmartToggle">${sl.isSmartObject ? '◈ Rasterize' : '◈ → Smart Obj'}</button>
+            ${sl.isSmartObject ? `<button type="button" class="pro-chip${sl.smartFilter?.grayscale ? ' active' : ''}" id="lySmartBw">Smart B&amp;W</button>` : `<span class="small muted" style="align-self:center;text-align:center">Non-destructive scale</span>`}
+          </div>
+          ${sl.isSmartObject ? `<div class="pro-sl-row"><span>Sm.Blur</span><input type="range" min="0" max="20" value="${sl.smartFilter?.blur ?? 0}" id="lySmartBlur"><span class="mono" id="lySmartBlurV">${sl.smartFilter?.blur ?? 0}px</span></div>` : ''}` : ''}
           ${sl.type === 'text' ? `<textarea class="textarea" id="lyTxt" rows="2" style="font-family:inherit;font-size:12px">${esc(sl.text)}</textarea>
             <select class="select" id="lyFont" style="padding:3px 5px;font-size:11.5px">${GOOGLE_FONTS.map((fn) => `<option value="${fn}"${(sl.font || '').includes(fn) ? ' selected' : ''}>${fn}</option>`).join('')}</select>
-            <div class="pro-grid-3"><input type="number" class="input" id="lyFsz" value="${sl.size || 48}" min="10" max="240" style="padding:4px;font-size:11px"><input type="color" id="lyFcol" value="${sl.color || '#ffffff'}" style="width:100%;height:28px"><button type="button" class="pro-chip${sl.bold ? ' active' : ''}" id="lyBold">B</button></div>` : ''}
+            <div class="pro-grid-4">
+              <input type="number" class="input" id="lyFsz" value="${sl.size || 48}" min="10" max="240" style="padding:4px;font-size:11px">
+              <input type="color" id="lyFcol" value="${sl.color || '#ffffff'}" style="width:100%;height:28px">
+              <button type="button" class="pro-chip${sl.bold ? ' active' : ''}" id="lyBold"><strong>B</strong></button>
+              <button type="button" class="pro-chip${sl.italic ? ' active' : ''}" id="lyItal"><em>I</em></button>
+            </div>
+            <div class="pro-grid-3">
+              ${(['left', 'center', 'right'] as CanvasTextAlign[]).map((al) => `<button type="button" class="pro-chip${(sl.align || 'left') === al ? ' active' : ''}" data-lyal="${al}">${al === 'left' ? 'Left' : al === 'center' ? 'Center' : 'Right'}</button>`).join('')}
+            </div>
+            <div class="pro-sl-row"><span>Track</span><input type="range" min="-4" max="24" value="${sl.letterSpacing ?? 0}" id="lyTrack"><span class="mono" id="lyTrackV">${sl.letterSpacing ?? 0}</span></div>
+            <div class="pro-sl-row"><span>Line H</span><input type="range" min="0.8" max="2.4" step="0.05" value="${sl.lineHeight ?? 1.18}" id="lyLh"><span class="mono" id="lyLhV">${(sl.lineHeight ?? 1.18).toFixed(2)}</span></div>
+            <div class="pro-sl-row"><span>Arc°</span><input type="range" min="-100" max="100" value="${sl.textArc ?? 0}" id="lyArc"><span class="mono" id="lyArcV">${sl.textArc ?? 0}%</span></div>` : ''}
           ${sl.type === 'fill' ? `<label class="small">Fill Color <input type="color" id="lyFillC" value="${sl.fill || '#3554f5'}"></label>` : ''}
           ${sl.type === 'adjustment' ? `<div class="pro-sl-row"><span>Contrast</span><input type="range" min="-100" max="100" value="${sl.adjData?.contrast ?? 0}" id="adjLC"><span class="mono">${sl.adjData?.contrast ?? 0}</span></div>
             <div class="pro-sl-row"><span>Sat</span><input type="range" min="-100" max="100" value="${sl.adjData?.saturation ?? 0}" id="adjLS"><span class="mono">${sl.adjData?.saturation ?? 0}</span></div>
@@ -863,7 +993,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
               ${l.clipped ? '<span title="Clipped to layer below">↳</span>' : ''}
               <div class="pro-layer-thumb">${thumb ? `<img src="${thumb}" alt="">` : icon}</div>
               ${l.mask ? `<button type="button" class="psp-mask-pill${l.id === selId && editingMask ? ' editing' : ''}${l.maskEnabled === false ? ' disabled' : ''}" data-mpill="${l.id}" title="Click to toggle Mask Edit mode"></button>` : ''}
-              <span class="pro-layer-name">${esc(l.name)}</span>
+              <span class="pro-layer-name">${l.isSmartObject ? '<span class="psp-smart-badge" title="Smart Object">◈</span> ' : ''}${esc(l.name)}</span>
               <span class="small muted">${Math.round((l.opacity ?? 1) * 100)}%</span>
             </div>`;
           }).join('')}</div>
@@ -900,6 +1030,33 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
         q('#lyUp').onclick = () => { const i = layers.indexOf(sl); if (i < layers.length - 1) { pushUndo('Reorder'); [layers[i], layers[i + 1]] = [layers[i + 1], layers[i]]; renderAll(); } };
         q('#lyDn').onclick = () => { const i = layers.indexOf(sl); if (i > 0) { pushUndo('Reorder'); [layers[i], layers[i - 1]] = [layers[i - 1], layers[i]]; renderAll(); } };
         q('#lyDel').onclick = () => { if (layers.length <= 1) return ctx.toast('Keep at least 1 layer'); pushUndo('Delete Layer'); layers = layers.filter((x) => x.id !== sl.id); selId = layers[layers.length - 1].id; editingMask = false; renderAll(); };
+        const smTog = box.querySelector('#lySmartToggle') as HTMLButtonElement | null;
+        if (smTog) {
+          smTog.onclick = () => {
+            pushUndo(sl.isSmartObject ? 'Rasterize Smart Object' : 'Convert to Smart Object');
+            if (!sl.isSmartObject && sl.canvas) {
+              const copy = document.createElement('canvas'); copy.width = sl.canvas.width; copy.height = sl.canvas.height;
+              copy.getContext('2d')!.drawImage(sl.canvas, 0, 0);
+              sl.isSmartObject = true; sl.smartSource = copy; sl.smartFilter = { blur: 0, grayscale: false };
+              ctx.toast('Converted to non-destructive Smart Object');
+            } else if (sl.isSmartObject && sl.smartSource) {
+              const flat = document.createElement('canvas'); flat.width = sl.smartSource.width; flat.height = sl.smartSource.height;
+              const fg = flat.getContext('2d')!;
+              const flts: string[] = [];
+              if (sl.smartFilter?.blur) flts.push(`blur(${sl.smartFilter.blur}px)`);
+              if (sl.smartFilter?.grayscale) flts.push('grayscale(1)');
+              if (flts.length) fg.filter = flts.join(' ');
+              fg.drawImage(sl.smartSource, 0, 0);
+              sl.canvas = flat; sl.isSmartObject = false; sl.smartSource = undefined; sl.smartFilter = undefined;
+              ctx.toast('Rasterized Smart Object');
+            }
+            renderAll();
+          };
+        }
+        const smBw = box.querySelector('#lySmartBw') as HTMLButtonElement | null;
+        if (smBw) smBw.onclick = () => { pushUndo('Smart B&W'); sl.smartFilter = { ...(sl.smartFilter || {}), grayscale: !sl.smartFilter?.grayscale }; renderAll(); };
+        const smBl = box.querySelector('#lySmartBlur') as HTMLInputElement | null;
+        if (smBl) smBl.oninput = () => { sl.smartFilter = { ...(sl.smartFilter || {}), blur: Number(smBl.value) }; q('#lySmartBlurV').textContent = `${smBl.value}px`; requestStageDraw(); };
         const un = box.querySelector('#lyUngroup') as HTMLButtonElement | null;
         if (un) un.onclick = () => { pushUndo('Ungroup'); sl.parentId = null; renderAll(); };
         const mg = box.querySelector('#lyMoveGrp') as HTMLSelectElement | null;
@@ -920,6 +1077,15 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
         if (lfc) lfc.oninput = () => { sl.color = lfc.value; requestStageDraw(); };
         const lb = box.querySelector('#lyBold') as HTMLButtonElement | null;
         if (lb) lb.onclick = () => { sl.bold = !sl.bold; renderAll(); };
+        const li = box.querySelector('#lyItal') as HTMLButtonElement | null;
+        if (li) li.onclick = () => { sl.italic = !sl.italic; renderAll(); };
+        body.querySelectorAll<HTMLButtonElement>('[data-lyal]').forEach((b) => { b.onclick = () => { sl.align = b.dataset.lyal as CanvasTextAlign; renderAll(); }; });
+        const ltr = box.querySelector('#lyTrack') as HTMLInputElement | null;
+        if (ltr) ltr.oninput = () => { sl.letterSpacing = Number(ltr.value); q('#lyTrackV').textContent = ltr.value; requestStageDraw(); };
+        const llh = box.querySelector('#lyLh') as HTMLInputElement | null;
+        if (llh) llh.oninput = () => { sl.lineHeight = Number(llh.value); q('#lyLhV').textContent = Number(llh.value).toFixed(2); requestStageDraw(); };
+        const larc = box.querySelector('#lyArc') as HTMLInputElement | null;
+        if (larc) larc.oninput = () => { sl.textArc = Number(larc.value); q('#lyArcV').textContent = `${larc.value}%`; requestStageDraw(); };
         const fillC = box.querySelector('#lyFillC') as HTMLInputElement | null;
         if (fillC) fillC.oninput = () => { sl.fill = fillC.value; requestStageDraw(); };
         const adjC = box.querySelector('#adjLC') as HTMLInputElement | null;
@@ -1240,6 +1406,13 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
             <button type="button" class="pro-chip" data-bg="dark">Dark</button>
           </div>
         </div>
+        <div class="pro-sec"><div class="pro-sec-head"><span>Warp &amp; Vectorize (Phase 5)</span></div>
+          <div class="pro-grid-2">
+            <button type="button" class="btn btn-sm btn-yellow" id="tfLiquify">Liquify Mesh</button>
+            <button type="button" class="btn btn-sm" id="tfPersp">Perspective</button>
+          </div>
+          <button type="button" class="btn btn-sm" id="tfTraceSvg">Trace Layer → SVG Vector</button>
+        </div>
         <div class="pro-sec"><div class="pro-sec-head"><span>1-Click White BG Remove</span></div>
           <button type="button" class="btn btn-sm" id="tfKillWhite">Remove White from Active Layer</button>
         </div>
@@ -1286,6 +1459,34 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       q('#tfRotL').onclick = () => xformAll('rotL'); q('#tfRotR').onclick = () => xformAll('rotR');
       q('#tfFlipH').onclick = () => xformAll('flipH'); q('#tfFlipV').onclick = () => xformAll('flipV');
       body.querySelectorAll<HTMLButtonElement>('[data-bg]').forEach((b) => { b.onclick = () => { bgMode = b.dataset.bg as BgMode; requestStageDraw(); }; });
+      q('#tfLiquify').onclick = () => {
+        const sl = ensureRasterLayer();
+        const src = sl.isSmartObject && sl.smartSource ? sl.smartSource : sl.canvas!;
+        openLiquifyModal({ bg: q('#pspModalBg'), box: q('#pspModalBox'), ctx }, src, (out) => {
+          pushUndo('Liquify Warp');
+          if (sl.isSmartObject) sl.smartSource = out;
+          else sl.canvas = out;
+          requestStageDraw(); scheduleAutosave();
+        });
+      };
+      q('#tfPersp').onclick = () => {
+        const sl = ensureRasterLayer();
+        const src = sl.isSmartObject && sl.smartSource ? sl.smartSource : sl.canvas!;
+        openPerspectiveModal({ bg: q('#pspModalBg'), box: q('#pspModalBox'), ctx }, src, (out) => {
+          pushUndo('Perspective Warp');
+          if (sl.isSmartObject) sl.smartSource = out;
+          else sl.canvas = out;
+          requestStageDraw(); scheduleAutosave();
+        });
+      };
+      q('#tfTraceSvg').onclick = () => {
+        const sl = getLayer();
+        const src = sl && sl.type === 'raster' ? (sl.isSmartObject && sl.smartSource ? sl.smartSource : sl.canvas) : compositeDocument(layers, docW, docH, bgMode);
+        if (!src) return;
+        const svg = traceCanvasToSvg(src, 5, 160);
+        ctx.downloadText(svg, 'traced-vector.svg', 'image/svg+xml');
+        ctx.toast('Exported traced SVG vector!');
+      };
       q('#tfKillWhite').onclick = () => {
         const sl = getLayer(); if (!sl || sl.type !== 'raster' || !sl.canvas) return ctx.toast('Select a raster layer');
         pushUndo('White BG Remove');
@@ -1444,8 +1645,11 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     }
   };
 
+  cv.onpointerleave = () => { cursorDoc = null; if (showRulers) drawRulers(); };
   cv.onpointermove = (e) => {
     const p = canvasPt(e);
+    cursorDoc = p;
+    if (showRulers) drawRulers();
     q('#pspCursor').textContent = `X: ${Math.round(p.x)} · Y: ${Math.round(p.y)} px${selection ? ' · Selection Active' : ''}`;
     if (!drag) {
       if (tool === 'move') {
@@ -1481,7 +1685,19 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     if (drag.kind === 'move') {
       const dx = (e.clientX - drag.sx) / zoom, dy = (e.clientY - drag.sy) / zoom;
       if (!drag.moved) { if (Math.hypot(dx, dy) < 2) return; drag.moved = true; pushUndo('Move Layer'); }
-      drag.layer.x = drag.ox + dx; drag.layer.y = drag.oy + dy; requestStageDraw(); return;
+      let nx = drag.ox + dx;
+      let ny = drag.oy + dy;
+      const ml = drag.layer;
+      if (snapEnabled && !e.altKey) {
+        const others = layers.filter((l) => l.id !== ml.id);
+        const snap = computeSnapGuides({ x: nx, y: ny, w: ml.w, h: ml.h }, docW, docH, others, Math.max(4, 7 / zoom));
+        nx += snap.dx;
+        ny += snap.dy;
+        activeGuides = snap.guides;
+      } else {
+        activeGuides = [];
+      }
+      ml.x = nx; ml.y = ny; requestStageDraw(); return;
     }
     if (drag.kind === 'handle') {
       const l = drag.layer;
@@ -1515,6 +1731,7 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
   };
 
   cv.onpointerup = () => {
+    if (activeGuides.length) { activeGuides = []; drawOverlay(); }
     if (!drag) return;
     const d = drag; drag = null;
     if (d.kind === 'marquee' && marqueeDraft) {
@@ -1651,10 +1868,26 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     await restoreHistory(redoStack.pop()!);
   };
   q('#pspCmp').onclick = () => { splitCompare = !splitCompare; q('#pspCmp').classList.toggle('active', splitCompare); drawStage(); };
-  q('#pspZm').onclick = () => { zoom = clamp(zoom * 0.85, 0.12, 5); q('#pspZv').textContent = `${Math.round(zoom * 100)}%`; applyCanvasDisplaySize(); drawOverlay(); };
-  q('#pspZp').onclick = () => { zoom = clamp(zoom * 1.18, 0.12, 5); q('#pspZv').textContent = `${Math.round(zoom * 100)}%`; applyCanvasDisplaySize(); drawOverlay(); };
-  q('#pspZv').onclick = () => { zoom = 1; q('#pspZv').textContent = '100%'; applyCanvasDisplaySize(); drawOverlay(); };
-  q('#pspFit').onclick = fitZoom;
+  q('#pspZm').onclick = () => { zoom = clamp(zoom * 0.85, 0.12, 5); q('#pspZv').textContent = `${Math.round(zoom * 100)}%`; applyCanvasDisplaySize(); drawOverlay(); drawRulers(); };
+  q('#pspZp').onclick = () => { zoom = clamp(zoom * 1.18, 0.12, 5); q('#pspZv').textContent = `${Math.round(zoom * 100)}%`; applyCanvasDisplaySize(); drawOverlay(); drawRulers(); };
+  q('#pspZv').onclick = () => { zoom = 1; q('#pspZv').textContent = '100%'; applyCanvasDisplaySize(); drawOverlay(); drawRulers(); };
+  q('#pspFit').onclick = () => { fitZoom(); drawRulers(); };
+  q('#pspRulBtn').onclick = () => { showRulers = !showRulers; q('#pspRulBtn').classList.toggle('active', showRulers); drawRulers(); };
+  q('#pspGridBtn').onclick = () => { showGrid = !showGrid; q('#pspGridBtn').classList.toggle('active', showGrid); drawOverlay(); };
+  q('#pspSnapBtn').onclick = () => { snapEnabled = !snapEnabled; q('#pspSnapBtn').classList.toggle('active', snapEnabled); ctx.toast(snapEnabled ? 'Smart snapping ON (hold Alt to bypass)' : 'Smart snapping OFF'); };
+  const vpEl = q('#pspViewport');
+  vpEl.addEventListener('scroll', () => { if (showRulers) drawRulers(); });
+  vpEl.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      zoom = clamp(zoom * factor, 0.12, 5);
+      q('#pspZv').textContent = `${Math.round(zoom * 100)}%`;
+      applyCanvasDisplaySize();
+      drawOverlay();
+      drawRulers();
+    }
+  }, { passive: false });
   q('#pspSample').onclick = loadSampleLayers;
   q('#pspNew').onclick = () => {
     docW = 1080; docH = 1080; bgMode = 'white'; adj = defaultAdjustments(); activeLut = null; activeExif = null; selection = null;
@@ -1707,8 +1940,8 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
   // .iskimg project save/load
   q('#pspSaveProj').onclick = async () => {
     const ser = layers.map((l) => {
-      const { canvas, mask, ...rest } = l;
-      return { ...rest, dataUrl: canvas?.toDataURL('image/png'), maskDataUrl: mask?.toDataURL('image/png') };
+      const { canvas, mask, smartSource, ...rest } = l;
+      return { ...rest, dataUrl: canvas?.toDataURL('image/png'), maskDataUrl: mask?.toDataURL('image/png'), smartSourceDataUrl: smartSource?.toDataURL('image/png') };
     });
     const proj = { app: 'iSmartUtilityKit-PhotoPro-v5', docW, docH, bgMode, adj, wm, layers: ser };
     ctx.downloadText(JSON.stringify(proj), 'photo-studio-project.iskimg', 'application/json');
@@ -1843,8 +2076,16 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
     }
   };
   const onKeyUp = (e: KeyboardEvent) => { if (e.code === 'Space') { spacePan = false; cv.style.cursor = tool === 'move' ? 'default' : 'crosshair'; } };
+  const onResize = () => {
+    if (!document.body.contains(box)) {
+      window.removeEventListener('resize', onResize);
+      return;
+    }
+    if (showRulers) drawRulers();
+  };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('resize', onResize);
 
   // Check IndexedDB autosave recovery banner
   void loadAutosavedDocument().then((rec) => {

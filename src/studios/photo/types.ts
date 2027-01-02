@@ -153,6 +153,10 @@ export interface Layer {
   maskInverted?: boolean;
   // Layer styles
   style?: LayerStyle;
+  // Smart Object (non-destructive source + live filters)
+  isSmartObject?: boolean;
+  smartSource?: HTMLCanvasElement;
+  smartFilter?: { blur?: number; grayscale?: boolean };
   // Raster payload
   canvas?: HTMLCanvasElement;
   // Text payload
@@ -164,6 +168,8 @@ export interface Layer {
   italic?: boolean;
   align?: CanvasTextAlign;
   letterSpacing?: number;
+  lineHeight?: number;
+  textArc?: number; // -100..100 curve warp %
   // Shape payload
   shape?: 'rect' | 'ellipse' | 'arrow' | 'roundrect';
   fill?: string;
@@ -174,6 +180,8 @@ export interface Layer {
   // Adjustment layer payload (partial overrides applied non-destructively to layers below)
   adjData?: Partial<Adjustments>;
 }
+
+export const RAW_EXT_RE = /\.(dng|cr2|cr3|nef|nrw|arw|sr2|srf|raf|orf|ori|rw2|rwl|pef|ptx|srw|3fr|iiq|erf|mef|mos|gpr)$/i;
 
 export type ToolId =
   | 'move'
@@ -247,11 +255,13 @@ export interface HistoryEntry {
   layers: SerializedLayer[];
 }
 
-export interface SerializedLayer extends Omit<Layer, 'canvas' | 'mask'> {
+export interface SerializedLayer extends Omit<Layer, 'canvas' | 'mask' | 'smartSource'> {
   canvasBlob?: Blob | null;
   maskBlob?: Blob | null;
+  smartSourceBlob?: Blob | null;
   dataUrl?: string;
   maskDataUrl?: string;
+  smartSourceDataUrl?: string;
 }
 
 export function createDefaultHsl(): Record<HslBandKey, HslBandAdj> {

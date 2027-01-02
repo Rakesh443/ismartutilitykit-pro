@@ -65,13 +65,24 @@ function drawLayerContent(g: CanvasRenderingContext2D, l: Layer, docW: number, d
     g.shadowOffsetY = 0;
   }
 
-  if (l.type === 'raster' && l.canvas) {
-    g.drawImage(l.canvas, 0, 0, l.w, l.h);
+  if (l.type === 'raster' && (l.canvas || l.smartSource)) {
+    const srcCv = l.isSmartObject && l.smartSource ? l.smartSource : l.canvas!;
+    if (l.isSmartObject && l.smartFilter) {
+      const filters: string[] = [];
+      if (l.smartFilter.blur && l.smartFilter.blur > 0) filters.push(`blur(${l.smartFilter.blur}px)`);
+      if (l.smartFilter.grayscale) filters.push('grayscale(1)');
+      if (filters.length) g.filter = filters.join(' ');
+    }
+    g.drawImage(srcCv, 0, 0, l.w, l.h);
+    g.filter = 'none';
   } else if (l.type === 'fill') {
     g.fillStyle = l.fill || '#3554f5';
     g.fillRect(0, 0, docW, docH);
   } else if (l.type === 'text') {
     const fs = l.size || 48;
+    const tracking = l.letterSpacing || 0;
+    const lh = fs * (l.lineHeight || 1.18);
+    const arc = l.textArc || 0;
     g.fillStyle = l.color || '#ffffff';
     g.font = `${l.italic ? 'italic ' : ''}${l.bold ? '800 ' : '700 '}${fs}px ${l.font || 'system-ui, sans-serif'}`;
     g.textBaseline = 'top';
@@ -80,15 +91,67 @@ function drawLayerContent(g: CanvasRenderingContext2D, l: Layer, docW: number, d
       g.shadowColor = 'rgba(0,0,0,0.32)';
       g.shadowBlur = 10;
     }
-    const tx = l.align === 'center' ? l.w / 2 : l.align === 'right' ? l.w : 0;
     const lines = String(l.text || '').split('\n');
+    const measureTracked = (txt: string) => {
+      if (!tracking) return g.measureText(txt).width;
+      let total = 0;
+      for (let i = 0; i < txt.length; i++) total += g.measureText(txt[i]).width + (i < txt.length - 1 ? tracking : 0);
+      return total;
+    };
+    const drawTrackedLine = (txt: string, baseX: number, baseY: number, stroke: boolean) => {
+      if (!tracking && !arc) {
+        if (stroke) g.strokeText(txt, baseX, baseY);
+        else g.fillText(txt, baseX, baseY);
+        return;
+      }
+      const lineW = measureTracked(txt);
+      if (Math.abs(arc) >= 4 && txt.length > 0) {
+        // Circular arc warp: bend characters smoothly along a curve of radius R
+        const sweep = (arc / 100) * Math.PI * 0.95;
+        const radius = Math.max(fs * 1.4, lineW / Math.max(0.12, Math.abs(sweep)));
+        const cxArc = l.w / 2;
+        const cyArc = arc > 0 ? baseY + radius : baseY + fs - radius;
+        const prevAlign = g.textAlign;
+        g.textAlign = 'center';
+        let acc = 0;
+        for (let i = 0; i < txt.length; i++) {
+          const ch = txt[i];
+          const cw = g.measureText(ch).width;
+          const frac = (acc + cw / 2) / Math.max(1, lineW) - 0.5;
+          const ang = frac * sweep;
+          g.save();
+          g.translate(cxArc, cyArc);
+          g.rotate(arc > 0 ? ang : -ang);
+          const ry = arc > 0 ? -radius : radius - fs;
+          if (stroke) g.strokeText(ch, 0, ry);
+          else g.fillText(ch, 0, ry);
+          g.restore();
+          acc += cw + tracking;
+        }
+        g.textAlign = prevAlign;
+        return;
+      }
+      // Straight text with manual letterSpacing (works uniformly across Canvas engines)
+      let x = g.textAlign === 'center' ? baseX - lineW / 2 : g.textAlign === 'right' ? baseX - lineW : baseX;
+      const prevAlign = g.textAlign;
+      g.textAlign = 'left';
+      for (let i = 0; i < txt.length; i++) {
+        const ch = txt[i];
+        if (stroke) g.strokeText(ch, x, baseY);
+        else g.fillText(ch, x, baseY);
+        x += g.measureText(ch).width + tracking;
+      }
+      g.textAlign = prevAlign;
+    };
+
+    const tx = l.align === 'center' ? l.w / 2 : l.align === 'right' ? l.w : 0;
     if (l.style?.strokeOn && (l.style.strokeSize ?? 0) > 0) {
       g.strokeStyle = l.style.strokeColor || '#000000';
       g.lineWidth = (l.style.strokeSize ?? 2) * 2;
       g.lineJoin = 'round';
-      lines.forEach((ln, i) => g.strokeText(ln, tx, i * fs * 1.18));
+      lines.forEach((ln, i) => drawTrackedLine(ln, tx, i * lh, true));
     }
-    lines.forEach((ln, i) => g.fillText(ln, tx, i * fs * 1.18));
+    lines.forEach((ln, i) => drawTrackedLine(ln, tx, i * lh, false));
   } else if (l.type === 'shape') {
     g.strokeStyle = l.stroke || '#facc15';
     g.fillStyle = l.fill || '#facc15';
