@@ -12,6 +12,20 @@ import {
   runBatchToZip,
   runStepsOnCanvas,
 } from './actions';
+import type { SelectionMask } from './selection';
+import {
+  CloudPersistMode,
+  CloudProvider,
+  PROVIDER_DEFAULTS,
+  clearCloudConfig,
+  cloudGenerativeFill,
+  cloudOutpaint,
+  cloudPromptEdit,
+  cloudTextToImage,
+  hasCloudConfigReady,
+  loadCloudConfig,
+  saveCloudConfig,
+} from './cloudAi';
 
 export interface ModalHost {
   bg: HTMLElement;
@@ -338,3 +352,292 @@ export function openActionsModal(
   };
   render();
 }
+
+export type CloudModalMode = 'txt2img' | 'genfill' | 'outpaint' | 'edit' | 'settings';
+
+export interface CloudModalCallbacks {
+  getComposite: () => HTMLCanvasElement;
+  getActiveRaster: () => HTMLCanvasElement | null;
+  getSelection: () => SelectionMask | null;
+  getDocSize: () => { w: number; h: number };
+  onAddLayer: (cv: HTMLCanvasElement, name: string, replaceDoc?: boolean) => void;
+  onReplaceActiveLayer: (cv: HTMLCanvasElement, label: string, resizeDoc?: boolean) => void;
+  onConfigChanged?: () => void;
+}
+
+/** Optional BYO-key Cloud AI Modal: Text-to-Image, Generative Fill, Outpainting, Prompt Edit */
+export function openCloudAiModal(
+  host: ModalHost,
+  initialMode: CloudModalMode,
+  cb: CloudModalCallbacks,
+): void {
+  const { bg, box, ctx } = host;
+  bg.classList.remove('hidden');
+  bg.onclick = (e) => { if (e.target === bg) bg.classList.add('hidden'); };
+  box.style.maxWidth = '660px';
+
+  let mode: CloudModalMode = initialMode;
+  let cfg = loadCloudConfig();
+  let busy = false;
+  let statusMsg = '';
+  let errMsg = '';
+  let lastPrompt = '';
+  let outTop = 0;
+  let outRight = 160;
+  let outBottom = 0;
+  let outLeft = 160;
+  let targetSize = '1024x1024';
+  let addAsLayer = true;
+
+  // If user clicked a generation tab without a required key, prompt Settings clearly
+  const render = () => {
+    const ready = hasCloudConfigReady(cfg);
+    const def = PROVIDER_DEFAULTS[cfg.provider];
+    const docSz = cb.getDocSize();
+    const sel = cb.getSelection();
+    const tabs: [CloudModalMode, string][] = [
+      ['txt2img', 'Text→Img'],
+      ['genfill', 'Gen Fill'],
+      ['outpaint', 'Outpaint'],
+      ['edit', 'Prompt Edit'],
+      ['settings', '🔑 Settings'],
+    ];
+
+    let bodyHtml = '';
+    if (mode === 'settings') {
+      bodyHtml = `
+        <div class="psp-privacy-pill">
+          <strong>Client-side BYO Key:</strong> Requests go directly from your browser to your selected provider. Keys are stored in session RAM by default (or opt-in <code>localStorage</code>) and never sent to any iSmartUtilityKit server.
+        </div>
+        <div class="pro-grid-2">
+          <label class="small">Provider
+            <select class="select" id="caiProv" style="padding:5px;font-size:12px">
+              <option value="openai"${cfg.provider === 'openai' ? ' selected' : ''}>OpenAI Images (gpt-image-1 / dall-e-3)</option>
+              <option value="gemini"${cfg.provider === 'gemini' ? ' selected' : ''}>Google Gemini (Nano Banana / Flash Image)</option>
+              <option value="custom"${cfg.provider === 'custom' ? ' selected' : ''}>Custom OpenAI-Compatible (Local Flux/SDXL)</option>
+            </select>
+          </label>
+          <label class="small">Model ID
+            <input class="input" id="caiModel" value="${ctx.esc(cfg.model)}" placeholder="${ctx.esc(def.model)}" style="padding:5px 7px;font-size:12px">
+          </label>
+        </div>
+        <label class="small">API Base URL
+          <input class="input" id="caiBase" value="${ctx.esc(cfg.baseUrl)}" placeholder="${ctx.esc(def.baseUrl)}" style="padding:5px 7px;font-size:12px">
+        </label>
+        <label class="small">API Key ${def.needsKey ? '(required)' : '(optional)'}
+          <input class="input" type="password" id="caiKey" value="${ctx.esc(cfg.apiKey)}" placeholder="${ctx.esc(def.keyHint)}" autocomplete="off" spellcheck="false" style="padding:5px 7px;font-size:12px">
+        </label>
+        <label class="small">Key Storage
+          <select class="select" id="caiPersist" style="padding:5px;font-size:12px">
+            <option value="session"${cfg.persist === 'session' ? ' selected' : ''}>Session RAM only (clears on page reload — safest)</option>
+            <option value="local"${cfg.persist === 'local' ? ' selected' : ''}>Remember in localStorage on this browser</option>
+          </select>
+        </label>
+        <div class="toolbar" style="justify-content:space-between;margin-top:4px">
+          <button type="button" class="btn btn-sm" id="caiClearKey">Clear Saved Key</button>
+          <button type="button" class="btn btn-sm btn-yellow" id="caiSaveCfg">Save Settings</button>
+        </div>`;
+    } else if (mode === 'txt2img') {
+      bodyHtml = `
+        <label class="small">Prompt
+          <textarea class="textarea" id="caiPrompt" rows="3" placeholder="e.g. Studio product photo of matte ceramic coffee mug on warm oak table, soft morning window light, crisp shadows">${ctx.esc(lastPrompt)}</textarea>
+        </label>
+        <div class="pro-grid-2">
+          <label class="small">Aspect / Size
+            <select class="select" id="caiSize" style="padding:5px;font-size:12px">
+              <option value="1024x1024"${targetSize === '1024x1024' ? ' selected' : ''}>Square (1024 × 1024)</option>
+              <option value="1536x1024"${targetSize === '1536x1024' ? ' selected' : ''}>Landscape (1536 × 1024)</option>
+              <option value="1024x1536"${targetSize === '1024x1536' ? ' selected' : ''}>Portrait (1024 × 1536)</option>
+            </select>
+          </label>
+          <label class="check-row small" style="align-self:end;padding-bottom:6px">
+            <input type="checkbox" id="caiAsLayer"${addAsLayer ? ' checked' : ''}>Add as new layer (keep doc)
+          </label>
+        </div>
+        <div class="toolbar" style="justify-content:flex-end;gap:6px">
+          <button type="button" class="btn btn-sm btn-yellow" id="caiRun"${busy ? ' disabled' : ''}>${busy ? 'Generating…' : 'Generate Image'}</button>
+        </div>`;
+    } else if (mode === 'genfill') {
+      bodyHtml = sel
+        ? `<div class="small" style="color:#047857;font-weight:700">✓ Active selection detected — only selected pixels will be regenerated &amp; blended back.</div>
+           <label class="small">What should fill the selected region?
+             <textarea class="textarea" id="caiPrompt" rows="3" placeholder="e.g. wooden sailboat floating peacefully on the lake with soft reflection">${ctx.esc(lastPrompt)}</textarea>
+           </label>
+           <div class="toolbar" style="justify-content:flex-end;gap:6px">
+             <button type="button" class="btn btn-sm btn-yellow" id="caiRun"${busy ? ' disabled' : ''}>${busy ? 'Filling…' : 'Run Generative Fill'}</button>
+           </div>`
+        : `<div class="psp-loss-warn" style="padding:10px;border:1px solid rgba(245,158,11,0.4);border-radius:6px;background:rgba(245,158,11,0.08)">
+             ⚠ No selection active. Close this dialog and drag with <strong>RectSel</strong>, <strong>OvalSel</strong>, <strong>Lasso</strong>, or <strong>Wand</strong> over the region you want to replace or generate.
+           </div>`;
+    } else if (mode === 'outpaint') {
+      const nw = docSz.w + outLeft + outRight;
+      const nh = docSz.h + outTop + outBottom;
+      bodyHtml = `
+        <div class="small muted">Expand canvas borders outward and generate seamless scenery around the existing image.</div>
+        <div class="pro-grid-4">
+          <label class="small">Top (px)<input type="number" class="input" id="caiOT" min="0" max="1024" value="${outTop}" style="padding:4px;font-size:12px"></label>
+          <label class="small">Right (px)<input type="number" class="input" id="caiOR" min="0" max="1024" value="${outRight}" style="padding:4px;font-size:12px"></label>
+          <label class="small">Bottom (px)<input type="number" class="input" id="caiOB" min="0" max="1024" value="${outBottom}" style="padding:4px;font-size:12px"></label>
+          <label class="small">Left (px)<input type="number" class="input" id="caiOL" min="0" max="1024" value="${outLeft}" style="padding:4px;font-size:12px"></label>
+        </div>
+        <div class="toolbar" style="gap:5px;flex-wrap:wrap">
+          <button type="button" class="pro-chip" id="caiOWide">Wide +160 L/R</button>
+          <button type="button" class="pro-chip" id="caiOTall">Tall +160 T/B</button>
+          <button type="button" class="pro-chip" id="caiOAll">All +128</button>
+          <span class="small mono muted" id="caiODim" style="margin-left:auto">${docSz.w}×${docSz.h} → ${nw}×${nh}</span>
+        </div>
+        <label class="small">Scene Extension Prompt (optional)
+          <textarea class="textarea" id="caiPrompt" rows="2" placeholder="Leave blank to auto-extend matching scenery, sky, lighting &amp; textures">${ctx.esc(lastPrompt)}</textarea>
+        </label>
+        <div class="toolbar" style="justify-content:flex-end;gap:6px">
+          <button type="button" class="btn btn-sm btn-yellow" id="caiRun"${busy ? ' disabled' : ''}>${busy ? 'Outpainting…' : 'Expand &amp; Outpaint'}</button>
+        </div>`;
+    } else {
+      bodyHtml = `
+        <label class="small">Full-Image Edit / Style Instruction
+          <textarea class="textarea" id="caiPrompt" rows="3" placeholder="e.g. Convert daylight sky into dramatic golden-hour sunset with warm water reflections">${ctx.esc(lastPrompt)}</textarea>
+        </label>
+        <label class="check-row small">
+          <input type="checkbox" id="caiAsLayer"${addAsLayer ? ' checked' : ''}>Keep original (add edited result as new layer)
+        </label>
+        <div class="toolbar" style="justify-content:flex-end;gap:6px">
+          <button type="button" class="btn btn-sm btn-yellow" id="caiRun"${busy ? ' disabled' : ''}>${busy ? 'Editing…' : 'Run Prompt Edit'}</button>
+        </div>`;
+    }
+
+    box.innerHTML = `<div class="toolbar" style="justify-content:space-between;margin-bottom:4px">
+        <strong>Cloud AI Studio (Phase 4 · BYO Key)</strong>
+        <div class="toolbar" style="gap:6px">
+          <span class="psp-ai-badge${ready ? '' : ' cpu'}">${ready ? `${ctx.esc(def.label)} · Ready` : 'Key Needed'}</span>
+          <button type="button" class="api-x-btn" id="caiX">×</button>
+        </div>
+      </div>
+      <div class="psp-cloud-tabs">
+        ${tabs.map(([k, l]) => `<button type="button" class="pro-chip${mode === k ? ' active' : ''}" data-caim="${k}" style="font-size:11px;padding:5px 3px">${l}</button>`).join('')}
+      </div>
+      ${!ready && mode !== 'settings' ? `<div class="psp-loss-info" style="padding:7px 9px;border:1px solid rgba(14,165,233,0.3);border-radius:6px;background:rgba(14,165,233,0.08);margin-bottom:4px">No API key configured for <strong>${ctx.esc(def.label)}</strong>. Click <strong>🔑 Settings</strong> to add your own OpenAI, Gemini, or local Flux/SDXL key.</div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:8px">${bodyHtml}</div>
+      ${statusMsg ? `<div class="small" style="color:#0369a1;margin-top:6px">${ctx.esc(statusMsg)}</div>` : ''}
+      ${errMsg ? `<div class="small" style="color:#b91c1c;margin-top:6px;word-break:break-word">⚠ ${ctx.esc(errMsg)}</div>` : ''}`;
+
+    const q = <T extends HTMLElement = HTMLElement>(s: string) => box.querySelector(s) as T;
+    q('#caiX').onclick = () => bg.classList.add('hidden');
+    box.querySelectorAll<HTMLButtonElement>('[data-caim]').forEach((b) => {
+      b.onclick = () => {
+        const pEl = box.querySelector('#caiPrompt') as HTMLTextAreaElement | null;
+        if (pEl) lastPrompt = pEl.value;
+        mode = b.dataset.caim as CloudModalMode;
+        errMsg = '';
+        statusMsg = '';
+        render();
+      };
+    });
+
+    if (mode === 'settings') {
+      q<HTMLSelectElement>('#caiProv').onchange = (e) => {
+        const nextProv = (e.target as HTMLSelectElement).value as CloudProvider;
+        const nextDef = PROVIDER_DEFAULTS[nextProv];
+        cfg = { ...cfg, provider: nextProv, baseUrl: nextDef.baseUrl, model: nextDef.model };
+        render();
+      };
+      q('#caiSaveCfg').onclick = () => {
+        cfg = {
+          provider: q<HTMLSelectElement>('#caiProv').value as CloudProvider,
+          model: q<HTMLInputElement>('#caiModel').value,
+          baseUrl: q<HTMLInputElement>('#caiBase').value,
+          apiKey: q<HTMLInputElement>('#caiKey').value,
+          persist: q<HTMLSelectElement>('#caiPersist').value as CloudPersistMode,
+        };
+        saveCloudConfig(cfg);
+        cb.onConfigChanged?.();
+        statusMsg = `Saved ${PROVIDER_DEFAULTS[cfg.provider].label} settings (${cfg.persist === 'local' ? 'localStorage' : 'session RAM only'}).`;
+        errMsg = '';
+        ctx.toast('Cloud AI settings saved locally');
+        render();
+      };
+      q('#caiClearKey').onclick = () => {
+        cfg = clearCloudConfig();
+        cb.onConfigChanged?.();
+        statusMsg = 'Cleared API key from memory and localStorage.';
+        errMsg = '';
+        ctx.toast('Cleared Cloud AI key');
+        render();
+      };
+      return;
+    }
+
+    const szSel = box.querySelector('#caiSize') as HTMLSelectElement | null;
+    if (szSel) szSel.onchange = () => { targetSize = szSel.value; };
+    const layerChk = box.querySelector('#caiAsLayer') as HTMLInputElement | null;
+    if (layerChk) layerChk.onchange = () => { addAsLayer = layerChk.checked; };
+
+    if (mode === 'outpaint') {
+      const syncOut = () => {
+        outTop = Math.max(0, Math.min(1024, Number(q<HTMLInputElement>('#caiOT').value) || 0));
+        outRight = Math.max(0, Math.min(1024, Number(q<HTMLInputElement>('#caiOR').value) || 0));
+        outBottom = Math.max(0, Math.min(1024, Number(q<HTMLInputElement>('#caiOB').value) || 0));
+        outLeft = Math.max(0, Math.min(1024, Number(q<HTMLInputElement>('#caiOL').value) || 0));
+        q('#caiODim').textContent = `${docSz.w}×${docSz.h} → ${docSz.w + outLeft + outRight}×${docSz.h + outTop + outBottom}`;
+      };
+      ['#caiOT', '#caiOR', '#caiOB', '#caiOL'].forEach((id) => { q<HTMLInputElement>(id).oninput = syncOut; });
+      q('#caiOWide').onclick = () => { outTop = 0; outBottom = 0; outLeft = 160; outRight = 160; render(); };
+      q('#caiOTall').onclick = () => { outTop = 160; outBottom = 160; outLeft = 0; outRight = 0; render(); };
+      q('#caiOAll').onclick = () => { outTop = 128; outBottom = 128; outLeft = 128; outRight = 128; render(); };
+    }
+
+    const runBtn = box.querySelector('#caiRun') as HTMLButtonElement | null;
+    if (runBtn) {
+      runBtn.onclick = async () => {
+        const pEl = box.querySelector('#caiPrompt') as HTMLTextAreaElement | null;
+        lastPrompt = pEl ? pEl.value : '';
+        if (!hasCloudConfigReady(cfg)) {
+          errMsg = `Configure your ${PROVIDER_DEFAULTS[cfg.provider].label} API key in 🔑 Settings first.`;
+          render();
+          return;
+        }
+        busy = true;
+        errMsg = '';
+        statusMsg = `Calling ${PROVIDER_DEFAULTS[cfg.provider].label} (${cfg.model})…`;
+        render();
+        try {
+          if (mode === 'txt2img') {
+            const [tw, th] = targetSize.split('x').map(Number);
+            const out = await cloudTextToImage(cfg, lastPrompt, tw || 1024, th || 1024);
+            cb.onAddLayer(out, `AI: ${lastPrompt.slice(0, 18) || 'Generated'}`, !addAsLayer);
+            ctx.toast('Cloud image generated!');
+            bg.classList.add('hidden');
+          } else if (mode === 'genfill') {
+            const activeSel = cb.getSelection();
+            if (!activeSel) throw new Error('Selection lost — create a selection first.');
+            const src = cb.getActiveRaster() || cb.getComposite();
+            const out = await cloudGenerativeFill(cfg, src, activeSel, lastPrompt);
+            cb.onReplaceActiveLayer(out, 'Generative Fill', false);
+            ctx.toast('Generative Fill applied!');
+            bg.classList.add('hidden');
+          } else if (mode === 'outpaint') {
+            const src = cb.getComposite();
+            const out = await cloudOutpaint(cfg, src, { top: outTop, right: outRight, bottom: outBottom, left: outLeft, prompt: lastPrompt });
+            cb.onReplaceActiveLayer(out, 'AI Outpaint', true);
+            ctx.toast(`Outpainted to ${out.width}×${out.height}!`);
+            bg.classList.add('hidden');
+          } else if (mode === 'edit') {
+            const src = cb.getComposite();
+            const out = await cloudPromptEdit(cfg, src, lastPrompt);
+            if (addAsLayer) cb.onAddLayer(out, `AI Edit: ${lastPrompt.slice(0, 14) || 'Retouch'}`, false);
+            else cb.onReplaceActiveLayer(out, 'AI Prompt Edit', true);
+            ctx.toast('AI prompt edit complete!');
+            bg.classList.add('hidden');
+          }
+        } catch (err) {
+          errMsg = err instanceof Error ? err.message : String(err);
+          statusMsg = '';
+        } finally {
+          busy = false;
+          if (!bg.classList.contains('hidden')) render();
+        }
+      };
+    }
+  };
+  render();
+}
+

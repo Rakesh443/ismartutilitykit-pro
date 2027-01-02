@@ -81,17 +81,23 @@ import {
 } from './paths';
 import { fastContentAwareFill } from './inpaint';
 import { RAW_EXT_RE } from './raw';
-import { openActionsModal, openRawDevelopModal, openSaveForWebModal } from './modals';
+import { CloudModalMode, openActionsModal, openCloudAiModal, openRawDevelopModal, openSaveForWebModal } from './modals';
 import {
+  ConnectivityProbeResult,
   applyDepthBokeh,
   detectAndAnonymizeFaces,
   estimateDepthCanvasAI,
+  getHfEndpoint,
   hasWebGpu,
+  probeAiConnectivity,
   removeBackgroundAI,
+  removeBackgroundLocalFast,
   runOcrOnCanvas,
   samClickSelect,
+  setHfEndpoint,
   upscaleImageAI,
 } from './ai';
+import { PROVIDER_DEFAULTS, hasCloudConfigReady, loadCloudConfig } from './cloudAi';
 
 const TOOL_DEFS: (readonly [ToolId, string, string, string] | 'sep')[] = [
   ['move', '↖', 'Move', 'V'],
@@ -204,6 +210,9 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
   let aiStatus = 'Idle — models download lazily on first use & cache locally.';
   let aiPct: number | null = null;
   let aiLastOcr = '';
+  let aiProbeResults: ConnectivityProbeResult[] | null = null;
+  let aiProbeBusy = false;
+  let aiShowMirror = false;
   let rawComposite = document.createElement('canvas');
   let lastComposite = document.createElement('canvas');
   let dashOffset = 0;
@@ -956,6 +965,9 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
       q<HTMLInputElement>('#fxD2').oninput = (e) => { adj.duo2 = (e.target as HTMLInputElement).value; requestStageDraw(); };
     } else if (panelTab === 'ai') {
       const gpu = hasWebGpu();
+      const cloudCfg = loadCloudConfig();
+      const cloudReady = hasCloudConfigReady(cloudCfg);
+      const cloudLabel = PROVIDER_DEFAULTS[cloudCfg.provider].label;
       const setProg = (msg: string, pct?: number) => {
         aiStatus = msg;
         aiPct = typeof pct === 'number' ? pct : null;
@@ -976,17 +988,81 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
           aiBusy = false; renderPanel();
         }
       };
+      const launchCloud = (mode: CloudModalMode) => {
+        openCloudAiModal({ bg: q('#pspModalBg'), box: q('#pspModalBox'), ctx }, mode, {
+          getComposite: () => compositeDocument(layers, docW, docH, bgMode),
+          getActiveRaster: () => {
+            const sl = getLayer();
+            return sl && sl.type === 'raster' && sl.canvas ? sl.canvas : null;
+          },
+          getSelection: () => selection,
+          getDocSize: () => ({ w: docW, h: docH }),
+          onAddLayer: (out, name, replaceDoc) => {
+            pushUndo(name);
+            if (replaceDoc) {
+              docW = out.width; docH = out.height; adj = defaultAdjustments(); activeLut = null;
+              layers = [{ id: uid(), name, type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: 0, y: 0, w: docW, h: docH, rotation: 0, canvas: out }];
+              selId = layers[0].id;
+              fitZoom();
+            } else {
+              const sc = Math.min(1, (docW * 0.9) / Math.max(1, out.width), (docH * 0.9) / Math.max(1, out.height));
+              const w = Math.max(1, Math.round(out.width * sc)), h = Math.max(1, Math.round(out.height * sc));
+              const l: Layer = { id: uid(), name, type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: Math.round((docW - w) / 2), y: Math.round((docH - h) / 2), w, h, rotation: 0, canvas: out };
+              layers.push(l); selId = l.id;
+            }
+            renderAll(); scheduleAutosave();
+          },
+          onReplaceActiveLayer: (out, label, resizeDoc) => {
+            pushUndo(label);
+            if (resizeDoc) {
+              docW = out.width; docH = out.height;
+              layers = [{ id: uid(), name: label, type: 'raster', visible: true, locked: false, opacity: 1, blend: 'source-over', x: 0, y: 0, w: docW, h: docH, rotation: 0, canvas: out }];
+              selId = layers[0].id;
+              selection = null; syncSelBar(); fitZoom();
+            } else {
+              const sl = ensureRasterLayer();
+              sl.canvas = out;
+              selection = null; syncSelBar();
+            }
+            renderAll(); scheduleAutosave();
+          },
+          onConfigChanged: () => renderPanel(),
+        });
+      };
+
+      const probeHtml = aiProbeResults
+        ? `<div class="psp-probe-list">${aiProbeResults.map((p) => `<div class="psp-probe-item ${p.ok ? 'ok' : 'fail'}"><strong>${p.ok ? '✓' : '✕'} ${esc(p.name)}</strong><span class="mono">${esc(p.detail)}</span></div>`).join('')}</div>`
+        : '';
 
       body.innerHTML = `
         <div class="pro-sec">
-          <div class="pro-sec-head"><span>Local AI Engine</span><span class="psp-ai-badge${gpu ? '' : ' cpu'}">${gpu ? '⚡ WebGPU' : '🧩 WASM CPU'}</span></div>
-          <div class="small muted" id="aiStat">${esc(aiStatus)}</div>
+          <div class="pro-sec-head"><span>Local AI Engine (q8)</span><span class="psp-ai-badge${gpu ? '' : ' cpu'}">${gpu ? '⚡ WebGPU' : '🧩 WASM CPU'}</span></div>
+          <div class="small muted" id="aiStat" style="word-break:break-word">${esc(aiStatus)}</div>
           <div class="psp-prog-wrap"><div class="psp-prog-fill" id="aiProgFill" style="width:${aiPct ?? 0}%"></div></div>
+          <div class="pro-grid-2" style="margin-top:4px">
+            <button type="button" class="btn btn-sm" id="aiProbeBtn"${aiProbeBusy ? ' disabled' : ''}>${aiProbeBusy ? 'Checking…' : 'Test Connectivity'}</button>
+            <button type="button" class="btn btn-sm" id="aiMirrorToggle">HF Mirror</button>
+          </div>
+          ${aiShowMirror ? `<div class="psp-hf-row"><input class="input" id="aiHfInput" value="${esc(getHfEndpoint())}" placeholder="https://huggingface.co/" style="padding:4px 6px;font-size:11px"><button type="button" class="btn btn-sm btn-yellow" id="aiHfSave">Save</button></div>` : ''}
+          ${probeHtml}
+        </div>
+        <div class="pro-sec">
+          <div class="psp-cloud-card">
+            <div class="pro-sec-head" style="margin:0"><span>Cloud AI · Phase 4 (BYO Key)</span><span class="psp-ai-badge${cloudReady ? '' : ' cpu'}">${cloudReady ? esc(cloudLabel) : 'No Key'}</span></div>
+            <div class="pro-grid-2">
+              <button type="button" class="btn btn-sm btn-yellow" id="caiOpenTxt">Text → Image</button>
+              <button type="button" class="btn btn-sm" id="caiOpenFill">Gen Fill (Sel)</button>
+              <button type="button" class="btn btn-sm" id="caiOpenOut">Outpaint</button>
+              <button type="button" class="btn btn-sm" id="caiOpenEdit">Prompt Edit</button>
+            </div>
+            <button type="button" class="btn btn-sm" id="caiOpenCfg">🔑 API Key &amp; Provider (${esc(cloudLabel)})</button>
+          </div>
         </div>
         <div class="pro-sec">
           <div class="pro-sec-head"><span>Subject &amp; Background</span></div>
+          <button type="button" class="btn btn-sm btn-yellow" id="aiBgLocal">⚡ Local Cutout (Offline · Instant)</button>
           <div class="pro-grid-2">
-            <button type="button" class="btn btn-sm btn-yellow" id="aiBgMod"${aiBusy ? ' disabled' : ''}>Remove BG (Fast)</button>
+            <button type="button" class="btn btn-sm" id="aiBgMod"${aiBusy ? ' disabled' : ''}>MODNet q8 (6.6MB)</button>
             <button type="button" class="btn btn-sm" id="aiBgRmbg"${aiBusy ? ' disabled' : ''}>RMBG-1.4</button>
           </div>
           <button type="button" class="btn btn-sm" id="aiSamBtn"${aiBusy ? ' disabled' : ''}>✧ Click-to-Select Subject (SlimSAM)</button>
@@ -1028,6 +1104,44 @@ export function mountPhotoStudioPro(box: HTMLElement, ctx: ToolContext): void {
           </div>
           ${aiLastOcr ? `<textarea class="textarea" rows="3" style="font-size:11px;margin-top:4px">${esc(aiLastOcr)}</textarea>` : ''}
         </div>`;
+
+      q('#aiProbeBtn').onclick = async () => {
+        if (aiProbeBusy) return;
+        aiProbeBusy = true; renderPanel();
+        try {
+          aiProbeResults = await probeAiConnectivity();
+          const okCnt = aiProbeResults.filter((r) => r.ok).length;
+          aiStatus = okCnt === aiProbeResults.length
+            ? `All ${okCnt} AI model hosts reachable from this browser.`
+            : `${okCnt}/${aiProbeResults.length} AI hosts reachable. Blocked hosts need internet/firewall access or an HF mirror.`;
+        } finally {
+          aiProbeBusy = false; renderPanel();
+        }
+      };
+      q('#aiMirrorToggle').onclick = () => { aiShowMirror = !aiShowMirror; renderPanel(); };
+      const hfSave = box.querySelector('#aiHfSave') as HTMLButtonElement | null;
+      if (hfSave) {
+        hfSave.onclick = () => {
+          const val = (box.querySelector('#aiHfInput') as HTMLInputElement).value;
+          const next = setHfEndpoint(val);
+          aiStatus = `Model host set to ${next}`;
+          ctx.toast(`HF endpoint: ${next}`);
+          renderPanel();
+        };
+      }
+      q('#caiOpenTxt').onclick = () => launchCloud('txt2img');
+      q('#caiOpenFill').onclick = () => launchCloud('genfill');
+      q('#caiOpenOut').onclick = () => launchCloud('outpaint');
+      q('#caiOpenEdit').onclick = () => launchCloud('edit');
+      q('#caiOpenCfg').onclick = () => launchCloud('settings');
+      q('#aiBgLocal').onclick = () => {
+        const sl = ensureRasterLayer();
+        pushUndo('Local BG Cutout');
+        sl.mask = removeBackgroundLocalFast(sl.canvas!, Math.max(14, brush.wandTol));
+        sl.maskEnabled = true; sl.maskInverted = false;
+        setProg(`Instant offline cutout added (tol=${Math.max(14, brush.wandTol)}). Tune Tol in subbar & refine mask with Brush.`, 100);
+        renderAll(); ctx.toast('Offline cutout mask applied (zero downloads)!');
+      };
 
       const runBg = (modelId: 'Xenova/modnet' | 'briaai/RMBG-1.4') => runAiTask(async () => {
         const sl = ensureRasterLayer();
