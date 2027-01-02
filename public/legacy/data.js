@@ -40,7 +40,7 @@ window.PK_DATA = (() => {
 
     // PDF (23)
     { id: 'pdf-workbench', name: 'PDF Master Workbench ★', cat: 'pdf', desc: 'Load ONE PDF once and chain Stamp, Watermark, Rotate/Reverse/Range Extract, Metadata/Link Scrub, Text/PNG ZIP Export, plus 1-click Editor & Protect handoffs.', accepts: ['pdf'], featured: true },
-    { id: 'pdf-editor', name: 'PDF Studio & Editor', cat: 'pdf', desc: 'Desktop-class dual-layer pdf.js + pdf-lib editor: edit text visually, true 2× DPI redact, signatures, thumbnails, drag-reorder, merge PDFs, CropBox, headers/watermarks, search, undo/redo & split ZIP.', accepts: ['pdf'], featured: true },
+    { id: 'pdf-editor', name: 'PDF Studio & Editor Pro ★', cat: 'pdf', desc: 'Desktop-class v5 workbench: QPDF WASM ISO AES-256 lock/unlock, Fast Web View linearization & repair, interactive AcroForm builder, Tesseract v7 OCR searchable PDF, irreversible 2× DPI redact, signatures, Bates numbering, merge/reorder & ZIP/MD export.', accepts: ['pdf'], featured: true },
     { id: 'pdf-compare', name: 'Compare PDFs (Visual Diff)', cat: 'pdf', desc: 'Pixel-diff overlay, side-by-side & blend slider comparing two PDFs locally with % changed readout.', accepts: ['pdf'], featured: true },
     { id: 'pdf-nup', name: 'Booklet & N-up Imposition', cat: 'pdf', desc: 'Arrange PDFs into 2-up, 4-up grids or saddle-stitch duplex booklet sheets with fold guides.', accepts: ['pdf'] },
     { id: 'pdf-interleave', name: 'Merge Front & Back Scans', cat: 'pdf', desc: 'Interleave odd and even scanned PDFs (reverse ADF back stack option) into one ordered PDF.', accepts: ['pdf'] },

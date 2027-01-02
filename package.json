@@ -23,6 +23,7 @@
     "@jsquash/png": "^4.0.0",
     "@jsquash/webp": "^2.0.0",
     "@mediapipe/tasks-vision": "^1.5.0",
+    "@neslinesli93/qpdf-wasm": "^0.3.1",
     "@types/pica": "^9.0.5",
     "ag-psd": "^34.4.6",
     "exifr": "^7.1.3",

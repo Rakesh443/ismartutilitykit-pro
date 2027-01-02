@@ -24,19 +24,9 @@ declare global {
       file: (name: string, data: Blob | ArrayBuffer | Uint8Array | string) => void;
       generateAsync: (opts: { type: 'blob' }) => Promise<Blob>;
     };
-    PDFLib?: {
-      PDFDocument: {
-        create: () => Promise<{
-          embedJpg: (bytes: Uint8Array) => Promise<unknown>;
-          embedPng: (bytes: Uint8Array) => Promise<unknown>;
-          addPage: (size: [number, number]) => {
-            getWidth: () => number;
-            getHeight: () => number;
-            drawImage: (img: unknown, opts: { x: number; y: number; width: number; height: number }) => void;
-          };
-          save: () => Promise<Uint8Array>;
-        }>;
-      };
-    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    PDFLib?: any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    pdfjsLib?: any;
   }
 }

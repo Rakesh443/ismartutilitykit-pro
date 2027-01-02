@@ -16,6 +16,7 @@ export default defineConfig({
       'flashraw',
       '@huggingface/transformers',
       '@mediapipe/tasks-vision',
+      '@neslinesli93/qpdf-wasm',
     ],
   },
   build: {
@@ -32,6 +33,7 @@ export default defineConfig({
           if (id.includes('node_modules/exifr')) return 'codec-exif';
           if (id.includes('node_modules/pica')) return 'codec-pica';
           if (id.includes('node_modules/flashraw')) return 'codec-raw';
+          if (id.includes('node_modules/@neslinesli93/qpdf-wasm')) return 'codec-qpdf';
           if (id.includes('node_modules/tesseract.js')) return 'ai-tesseract';
           if (id.includes('node_modules/@mediapipe/tasks-vision')) return 'ai-mediapipe';
           if (id.includes('node_modules/@huggingface/transformers')) return 'ai-transformers';

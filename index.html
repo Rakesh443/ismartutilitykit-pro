@@ -220,6 +220,11 @@
       if (window.__ISK_MOUNT_PHOTO_STUDIO__) return window.__ISK_MOUNT_PHOTO_STUDIO__(box, ctx);
       window.__ISK_PENDING_PHOTO_MOUNT__ = { box: box, ctx: ctx };
     };
+    window.PK_TOOLS['pdf-editor'] = window.PK_TOOLS['pdf-studio-pro'] = function (box, ctx) {
+      box.innerHTML = '<div class="studio-card" style="padding:32px;text-align:center"><strong>Loading PDF Studio Pro v5…</strong><p class="small muted">Initializing QPDF WASM, pdf.js, pdf-lib &amp; AcroForm engine.</p></div>';
+      if (window.__ISK_MOUNT_PDF_STUDIO__) return window.__ISK_MOUNT_PDF_STUDIO__(box, ctx);
+      window.__ISK_PENDING_PDF_MOUNT__ = { box: box, ctx: ctx };
+    };
   </script>
   <script src="/legacy/studio-audio.js"></script>
   <script src="/legacy/studio-media.js"></script>

@@ -4,6 +4,8 @@ declare global {
   interface Window {
     __ISK_MOUNT_PHOTO_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
     __ISK_PENDING_PHOTO_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
+    __ISK_MOUNT_PDF_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
+    __ISK_PENDING_PDF_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
   }
 }
 
@@ -17,15 +19,36 @@ const mountPhotoStudio = async (box: HTMLElement, ctx: ToolContext): Promise<voi
   }
 };
 
+const mountPdfStudio = async (box: HTMLElement, ctx: ToolContext): Promise<void> => {
+  try {
+    const mod = await import('./studios/pdf/index');
+    mod.mountPdfStudioPro(box, ctx);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    box.innerHTML = `<div class="studio-card" style="padding:24px"><strong>Failed to load PDF Studio Pro</strong><p class="small muted">${ctx.esc(msg)}</p></div>`;
+  }
+};
+
 window.PK_TOOLS = window.PK_TOOLS || {};
 window.__ISK_MOUNT_PHOTO_STUDIO__ = (box, ctx) => {
   void mountPhotoStudio(box, ctx);
 };
 window.PK_TOOLS['photo-studio-pro'] = window.__ISK_MOUNT_PHOTO_STUDIO__;
 
+window.__ISK_MOUNT_PDF_STUDIO__ = (box, ctx) => {
+  void mountPdfStudio(box, ctx);
+};
+window.PK_TOOLS['pdf-editor'] = window.__ISK_MOUNT_PDF_STUDIO__;
+window.PK_TOOLS['pdf-studio-pro'] = window.__ISK_MOUNT_PDF_STUDIO__;
+
 // Flush any route visit that fired before this ES module finished evaluating
 if (window.__ISK_PENDING_PHOTO_MOUNT__) {
   const { box, ctx } = window.__ISK_PENDING_PHOTO_MOUNT__;
   window.__ISK_PENDING_PHOTO_MOUNT__ = null;
   void mountPhotoStudio(box, ctx);
+}
+if (window.__ISK_PENDING_PDF_MOUNT__) {
+  const { box, ctx } = window.__ISK_PENDING_PDF_MOUNT__;
+  window.__ISK_PENDING_PDF_MOUNT__ = null;
+  void mountPdfStudio(box, ctx);
 }
