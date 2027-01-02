@@ -102,10 +102,14 @@ export async function probeAiConnectivity(): Promise<ConnectivityProbeResult[]> 
   const probeOne = async (t: { name: string; host: string; url: string }): Promise<ConnectivityProbeResult> => {
     const t0 = performance.now();
     const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 5000);
+    const timer = window.setTimeout(() => ctrl.abort(), 6000);
     try {
-      const res = await fetch(t.url, { method: 'GET', mode: 'cors', headers: { Range: 'bytes=0-15' }, signal: ctrl.signal });
+      // Simple CORS GET with no custom headers avoids OPTIONS preflight
+      // (storage.googleapis.com omits ACAO headers on OPTIONS preflight and HEAD).
+      const res = await fetch(t.url, { method: 'GET', mode: 'cors', signal: ctrl.signal });
       const ms = Math.round(performance.now() - t0);
+      // Cancel body immediately after headers arrive so we don't download full assets.
+      void res.body?.cancel().catch(() => {});
       if (res.ok || res.status === 206) {
         return { name: t.name, host: t.host, ok: true, status: res.status, ms, detail: `OK (${res.status}) · ${ms}ms` };
       }
@@ -113,12 +117,13 @@ export async function probeAiConnectivity(): Promise<ConnectivityProbeResult[]> 
     } catch (err) {
       const ms = Math.round(performance.now() - t0);
       const isAbort = err instanceof DOMException && err.name === 'AbortError';
+      const rawMsg = err instanceof Error ? err.message : '';
       return {
         name: t.name,
         host: t.host,
         ok: false,
         ms,
-        detail: isAbort ? 'Timed out (>5s)' : 'Blocked / CORS / Offline',
+        detail: isAbort ? 'Timed out (>6s)' : rawMsg ? `Failed (${rawMsg})` : 'Network / Blocked / Offline',
       };
     } finally {
       window.clearTimeout(timer);
