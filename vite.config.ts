@@ -17,6 +17,7 @@ export default defineConfig({
       '@huggingface/transformers',
       '@mediapipe/tasks-vision',
       '@neslinesli93/qpdf-wasm',
+      'sql.js',
     ],
   },
   build: {
@@ -34,6 +35,9 @@ export default defineConfig({
           if (id.includes('node_modules/pica')) return 'codec-pica';
           if (id.includes('node_modules/flashraw')) return 'codec-raw';
           if (id.includes('node_modules/@neslinesli93/qpdf-wasm')) return 'codec-qpdf';
+          if (id.includes('node_modules/sql.js')) return 'codec-sqljs';
+          if (id.includes('node_modules/exceljs')) return 'codec-exceljs';
+          if (id.includes('node_modules/papaparse')) return 'codec-papaparse';
           if (id.includes('node_modules/tesseract.js')) return 'ai-tesseract';
           if (id.includes('node_modules/@mediapipe/tasks-vision')) return 'ai-mediapipe';
           if (id.includes('node_modules/@huggingface/transformers')) return 'ai-transformers';

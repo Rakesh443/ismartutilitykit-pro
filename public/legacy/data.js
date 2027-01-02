@@ -64,7 +64,7 @@ window.PK_DATA = (() => {
     { id: 'pdf-sign', name: 'Quick Sign PDF', cat: 'pdf', desc: 'Draw a signature on canvas and stamp it onto a blank or uploaded PDF.', accepts: ['pdf'] },
 
     // Data (14)
-    { id: 'data-studio-pro', name: 'Data & Spreadsheet Studio Pro ★', cat: 'data', desc: 'All-in-one Excel/SQLite-style workbench: inline editable grid, sort/filter/dedupe, Undo, Pivot + heatmap, 5 SVG charts, Column Profile, Mask/Left Join & 10-format converter.', accepts: ['csv'], featured: true },
+    { id: 'data-studio-pro', name: 'Data & Spreadsheet Studio Pro ★', cat: 'data', desc: 'Desktop-class v5 workbench: multi-sheet formula grid (=SUM/IF/ROUND), real SQLite WASM SQL Lab (sql.js CTEs/window/JOINs), ExcelJS styled .xlsx & .sqlite I/O, Pivot + heatmap, 7 SVG/2×PNG charts, IQR outlier profiling, PII mask/join & 13-format export.', accepts: ['csv'], featured: true },
     { id: 'json-formatter', name: 'JSON Studio & Formatter', cat: 'data', desc: 'Beautify, minify, sort keys, validate, and view Raw / Tree / Table / YAML / CSV.', accepts: ['json'], featured: true },
     { id: 'csv-pivot', name: 'CSV Pivot Table', cat: 'data', desc: 'Group CSV data into pivot matrices (Sum/Count/Avg/Min/Max) with heatmap shading & CSV export.', accepts: ['csv'], featured: true },
     { id: 'csv-join', name: 'CSV Table Join / Lookup', cat: 'data', desc: 'Inner, Left, Right & Full Outer join two CSV tables on matching key columns offline.', accepts: ['csv'] },

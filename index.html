@@ -229,6 +229,14 @@
   <script src="/legacy/studio-audio.js"></script>
   <script src="/legacy/studio-media.js"></script>
   <script src="/legacy/studio-data.js"></script>
+  <script>
+    window.PK_TOOLS = window.PK_TOOLS || {};
+    window.PK_TOOLS['data-studio-pro'] = function (box, ctx) {
+      box.innerHTML = '<div class="studio-card" style="padding:32px;text-align:center"><strong>Loading Data &amp; Spreadsheet Studio Pro v5…</strong><p class="small muted">Initializing multi-sheet formula grid, SQLite WASM &amp; ExcelJS engine.</p></div>';
+      if (window.__ISK_MOUNT_DATA_STUDIO__) return window.__ISK_MOUNT_DATA_STUDIO__(box, ctx);
+      window.__ISK_PENDING_DATA_MOUNT__ = { box: box, ctx: ctx };
+    };
+  </script>
   <script src="/legacy/studio-dev.js"></script>
   <script src="/legacy/studio-design.js"></script>
   <script src="/legacy/html-builder.js"></script>
