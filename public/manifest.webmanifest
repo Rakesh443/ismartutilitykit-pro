@@ -1,0 +1,19 @@
+{
+  "name": "iSmartUtilityKit Pro v5",
+  "short_name": "iSmartKit Pro",
+  "description": "160 browser tools and 8 desktop-class v5 Pro Studios (Photo, PDF, Data/SQLite, Dev/Prettier, Audio DAW, Video/FFmpeg, Design/OKLCH, Security/@noble) — local-first with zero forced uploads.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f5f0",
+  "theme_color": "#1d1c1a",
+  "categories": ["productivity", "utilities", "developer", "photo", "business"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ const MIME_TYPES = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -32,9 +33,12 @@ const MIME_TYPES = {
   '.map': 'application/json; charset=utf-8',
 };
 
-const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.md', '.wasm']);
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.svg', '.txt', '.md', '.wasm']);
 
 function getCacheControl(urlPath, ext) {
+  if (urlPath === '/sw.js') {
+    return 'no-cache';
+  }
   if (ext === '.wasm' || urlPath.startsWith('/assets/')) {
     return 'public, max-age=31536000, immutable';
   }

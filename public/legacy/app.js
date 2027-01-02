@@ -264,16 +264,16 @@
           </div>
           <div class="hero-notice">
             <span>🚀</span>
-            <span><strong>iSmartUtilityKit Pro v5.0</strong> — now powered by <strong>Vite + TypeScript + WebAssembly codecs</strong>! Upgraded <strong>Photo Studio Pro v5</strong> adds layered <strong>PSD R/W, HEIC/AVIF/JXL/TIFF, RGB Curves, Levels, 8-Band HSL, 3-Way Color Wheels, Masks, Retouch Brushes &amp; IndexedDB Autosave</strong> across all 160 tools.</span>
+            <span><strong>iSmartUtilityKit Pro v5.0</strong> — <strong>ALL 8 of 8 Pro Studios upgraded</strong> on <strong>Vite 8 + TypeScript 7 + WASM</strong>! Installable PWA with selective offline caching across <strong>Photo AI/RAW, QPDF AES-256, SQLite/ExcelJS, Prettier/AJV, LAMEjs/Whisper DAW, FFmpeg.wasm, OKLCH/APCA &amp; Argon2id/XChaCha20</strong>.</span>
           </div>
-          <div class="hero-brand-line">iSmartUtilityKit Pro. <span class="badge-pill badge-yellow">v5.0 · 160 tools + WASM</span></div>
+          <div class="hero-brand-line">iSmartUtilityKit Pro. <span class="badge-pill badge-yellow">v5.0 · 8/8 Studios + PWA</span></div>
           <h1 class="hero-h1">${esc(t.heroTitle)}</h1>
           <div class="hero-subline">${esc(t.heroRight)} <span class="hl-yellow">${esc(t.heroWord)}</span></div>
           <p class="hero-copy">${esc(t.heroCopy)}</p>
           <div class="hero-actions">
             <a href="#/tools" class="btn-yellow">All ${D.TOOLS.length} tools</a>
             <a href="#/tool/photo-studio-pro" class="btn btn-dark">Photo Studio Pro</a>
-            <a href="#/tool/audio-studio-pro" class="btn">Audio DAW Pro</a>
+            <a href="#/tool/pdf-editor" class="btn">PDF Studio Pro</a>
             <a href="#/tool/data-studio-pro" class="btn">Data Studio Pro</a>
           </div>
           <div class="drop-zone" id="heroDropZone" tabindex="0" role="button" aria-label="Universal file drop zone">
@@ -281,7 +281,7 @@
             <div class="drop-plus-tile">+</div>
             <div class="drop-zone-body">
               <strong>Drop anything — we’ll pick the right studio.</strong>
-              <p>Images, PDFs, DOCX, EPUB, CSV, JSON, XML, SQL, YAML, ZIP, SVG, Markdown, Audio, or Video. Nothing leaves this device.</p>
+              <p>Images, PSD/HEIC/RAW, PDFs, XLSX/SQLite/CSV, JSON, YAML, ZIP, Audio, or Video. Processing runs locally.</p>
               <div class="drop-zone-actions">
                 <label class="btn btn-sm btn-yellow" onclick="event.stopPropagation()">Choose file<input type="file" id="heroFileInp" class="sr-only"></label>
                 <button type="button" class="btn btn-sm" id="heroPasteBtn">Paste <kbd class="kbd">Ctrl V</kbd></button>
@@ -292,16 +292,16 @@
 
         <aside class="card highlights-panel">
           <div class="hp-head"><strong>8 All-in-One Pro Studios (v5.0)</strong><span class="badge-pill badge-yellow">${D.TOOLS.length} tools</span></div>
-          <div class="hp-sub">Full multi-panel desktop workbenches · zero uploads</div>
+          <div class="hp-sub">Full multi-panel desktop workbenches · local-first PWA</div>
           <div class="hp-grid">
-            <a href="#/tool/photo-studio-pro" class="hp-tile">${catTileHtml('images')}<strong>Photo Studio Pro</strong><span>Layers, blend modes, curves, histogram &amp; 6 exports.</span></a>
-            <a href="#/tool/pdf-workbench" class="hp-tile">${catTileHtml('pdf')}<strong>PDF Workbench Pro</strong><span>One persistent PDF across stamp, scrub, edit &amp; protect.</span></a>
-            <a href="#/tool/data-studio-pro" class="hp-tile">${catTileHtml('data')}<strong>Data Studio Pro</strong><span>Editable grid, pivot, 5 charts, stats &amp; 10 formats.</span></a>
-            <a href="#/tool/dev-studio-pro" class="hp-tile">${catTileHtml('developer')}<strong>Dev Workbench Pro</strong><span>Pipelines, regex, JWT+HS256, hash, encode &amp; Cron.</span></a>
-            <a href="#/tool/audio-studio-pro" class="hp-tile">${catTileHtml('media')}<strong>Audio Studio Pro</strong><span>Waveform DAW, 5-band EQ, reverb, echo &amp; spectrogram.</span></a>
-            <a href="#/tool/media-video-pro" class="hp-tile">${catTileHtml('media')}<strong>Video &amp; GIF Pro</strong><span>Trim, filters, storyboard, GIF89a &amp; audio WAV.</span></a>
-            <a href="#/tool/design-css-pro" class="hp-tile">${catTileHtml('design')}<strong>Design &amp; CSS Pro</strong><span>Live UI tokens, WCAG, 50–900 &amp; Glass/Neu/Brutal.</span></a>
-            <a href="#/tool/security-files-pro" class="hp-tile">${catTileHtml('security')}<strong>Security Vault Pro</strong><span>AES-256, ECDSA Sign/Verify, SHA, PII &amp; hex lab.</span></a>
+            <a href="#/tool/photo-studio-pro" class="hp-tile">${catTileHtml('images')}<strong>Photo Studio Pro</strong><span>PSD/RAW/HEIC, Smart Objects, Liquify, CMYK &amp; WebGPU AI.</span></a>
+            <a href="#/tool/pdf-editor" class="hp-tile">${catTileHtml('pdf')}<strong>PDF Studio Pro</strong><span>QPDF AES-256, linearize, AcroForm, OCR &amp; 2× DPI redact.</span></a>
+            <a href="#/tool/data-studio-pro" class="hp-tile">${catTileHtml('data')}<strong>Data Studio Pro</strong><span>Formulas, SQLite WASM, styled .xlsx, Pivot &amp; 7 charts.</span></a>
+            <a href="#/tool/dev-studio-pro" class="hp-tile">${catTileHtml('developer')}<strong>Dev Workbench Pro</strong><span>Prettier v3, diff, AJV 8, JWT, Regex &amp; UUIDv7/Cron.</span></a>
+            <a href="#/tool/audio-studio-pro" class="hp-tile">${catTileHtml('media')}<strong>Audio Studio Pro</strong><span>10-band EQ DAW, BPM/LUFS, Whisper AI &amp; LAMEjs MP3.</span></a>
+            <a href="#/tool/media-video-pro" class="hp-tile">${catTileHtml('media')}<strong>Video &amp; GIF Pro</strong><span>Filters, GIF89a, ZIP, WebM &amp; FFmpeg.wasm transcoder.</span></a>
+            <a href="#/tool/design-css-pro" class="hp-tile">${catTileHtml('design')}<strong>Design &amp; CSS Pro</strong><span>culori OKLCH, Display-P3, APCA Lc, CVD &amp; Tailwind v4.</span></a>
+            <a href="#/tool/security-files-pro" class="hp-tile">${catTileHtml('security')}<strong>Security Vault Pro</strong><span>Argon2id/XChaCha20, Ed25519, BLAKE3, PII &amp; ZIP hex.</span></a>
           </div>
           <div class="hp-foot"><span>Zero trackers · zero ads</span><a href="#/tools" class="inline-link">Explore all →</a></div>
         </aside>

@@ -85,27 +85,31 @@
 
 ## Migration & Upgrade Roadmap
 
-| Phase | Milestone | Key Deliverables |
+| Phase | Milestone | Status & Deliverables |
 | --- | --- | --- |
-| **Phase 0 (Current)** | Baseline Migration | Migrated `iSmartUtilityKit v4.1` (`160` working tools, Full-Screen Pro UX, HTML Builder & Editor) + planning README |
-| **Phase 1** | Foundation & Platform | Vite + TypeScript setup, lazy route splitting, IndexedDB workspace storage, Web Worker pool, `Monaco Editor` + `Prettier` integration |
-| **Phase 2** | Heavy Codecs & Formats | `ffmpeg.wasm`, `libheif-js`, `@jsquash/*`, `libarchive.wasm`, `SheetJS`/`ExcelJS`, `mupdf.js`/`qpdf.wasm`, `tesseract.js` OCR |
-| **Phase 3** | Pro Studio Rebuilds | `DuckDB-WASM` Data Studio, `Fabric.js`/`Konva.js` Photo Studio, `wavesurfer.js` Audio DAW, Tailwind + React/Vue HTML Builder, `Three.js` 3D viewer, `MapLibre` GeoJSON |
-| **Phase 4** | AI & Cloud (Opt-in) | WebGPU `Transformers.js` + `@imgly/background-removal`, BYO-key AI helpers, optional CORS API proxy, LibreOffice/Pandoc worker, cloud sync & Auth |
-| **Phase 5** | Polish & Packaging | PWA offline caching for chosen engines, collaborative rooms, optional Tauri desktop app, automated Playwright E2E suite |
+| **Phase 0** | Baseline Migration | ✅ `iSmartUtilityKit v4.1` (`160` tools, Full-Screen Pro UX, HTML Builder & Editor) |
+| **Phase 1** | Foundation & Platform | ✅ Vite 8 + TypeScript 7, lazy route splitting, IndexedDB autosave, `Prettier` v3 standalone |
+| **Phase 2** | Heavy Codecs & Formats | ✅ `ffmpeg.wasm`, `libheif-js`, `@jsquash/*`, `flashraw`, `exceljs`, `sql.js`, `qpdf-wasm`, `tesseract.js` v7, `@breezystack/lamejs` |
+| **Phase 3** | Pro Studio Rebuilds | ✅ **8/8 v5 Studios** (`photo`, `pdf`, `data`, `dev`, `audio`, `video`, `design`/`culori`, `security`/`@noble`) |
+| **Phase 4** | AI & Cloud (Opt-in) | ✅ WebGPU/WASM `Transformers.js` (`q8` cutout/SAM/depth/upscale/Whisper), `MediaPipe`, BYO-key OpenAI/Gemini/Custom |
+| **Phase 5** | Polish & Packaging | ✅ Installable PWA (`manifest.webmanifest`, `icon.svg`, selective offline `sw.js`), v5.0 homepage & FAQs, `npm run test:smoke` (8 engine suites), GitHub Actions CI |
 
 ---
 
-## Running the Current v4.1 Baseline
-
-1. **Direct desktop file:** open [`ismartutilitykit-v3-full.html`](ismartutilitykit-v3-full.html) in Chrome, Edge, or Firefox.
-2. **Local dev server:**
+## Running & Verifying iSmartUtilityKit Pro v5.0
 
 ```bash
-python3 -m http.server 8080
+npm install
+npm run dev          # local Vite dev server
+npm run build        # tsc --noEmit && vite build (dist/)
+npm run test:smoke   # verifies all 8 studios, chunks, PWA files & WASM/crypto round-trips
+npm start            # serve dist/ via zero-dep Node server (server.js)
 ```
 
-Then open `http://localhost:8080/`.
+### Deployment Configs Included
+- **Firebase Hosting:** [`firebase.json`](firebase.json) (`application/wasm`, `application/manifest+json`, `sw.js` `no-cache`) — run `npm run deploy:firebase` after setting your Firebase project ID.
+- **Cloud Run / Node:** [`server.js`](server.js) + [`.gcloudignore`](.gcloudignore) (serves `dist/` with gzip streaming and `application/wasm`).
+- **GitHub Actions CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs typecheck, build, and smoke suite on `dev`, `qa`, and `main`.
 
 ---
 

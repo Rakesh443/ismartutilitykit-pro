@@ -184,3 +184,15 @@ if (window.__ISK_PENDING_SECURITY_MOUNT__) {
   window.__ISK_PENDING_SECURITY_MOUNT__ = null;
   void mountSecurityStudio(box, ctx);
 }
+
+// Register selective offline Service Worker (HTTPS or localhost/loopback only)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => undefined);
+  });
+}
+
+// Capture PWA install prompt for optional UI trigger
+window.addEventListener('beforeinstallprompt', (e) => {
+  (window as unknown as { __ISK_INSTALL_PROMPT__?: Event }).__ISK_INSTALL_PROMPT__ = e;
+});
