@@ -14,6 +14,10 @@ declare global {
     __ISK_PENDING_AUDIO_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
     __ISK_MOUNT_VIDEO_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
     __ISK_PENDING_VIDEO_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
+    __ISK_MOUNT_DESIGN_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
+    __ISK_PENDING_DESIGN_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
+    __ISK_MOUNT_SECURITY_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
+    __ISK_PENDING_SECURITY_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
   }
 }
 
@@ -77,6 +81,26 @@ const mountVideoStudio = async (box: HTMLElement, ctx: ToolContext): Promise<voi
   }
 };
 
+const mountDesignStudio = async (box: HTMLElement, ctx: ToolContext): Promise<void> => {
+  try {
+    const mod = await import('./studios/design/index');
+    mod.mountDesignStudioPro(box, ctx);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    box.innerHTML = `<div class="studio-card" style="padding:24px"><strong>Failed to load Design &amp; CSS Studio Pro</strong><p class="small muted">${ctx.esc(msg)}</p></div>`;
+  }
+};
+
+const mountSecurityStudio = async (box: HTMLElement, ctx: ToolContext): Promise<void> => {
+  try {
+    const mod = await import('./studios/security/index');
+    mod.mountSecurityStudioPro(box, ctx);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    box.innerHTML = `<div class="studio-card" style="padding:24px"><strong>Failed to load Security &amp; File Lab Pro</strong><p class="small muted">${ctx.esc(msg)}</p></div>`;
+  }
+};
+
 window.PK_TOOLS = window.PK_TOOLS || {};
 window.__ISK_MOUNT_PHOTO_STUDIO__ = (box, ctx) => {
   void mountPhotoStudio(box, ctx);
@@ -109,6 +133,16 @@ window.__ISK_MOUNT_VIDEO_STUDIO__ = (box, ctx) => {
 };
 window.PK_TOOLS['media-video-pro'] = window.__ISK_MOUNT_VIDEO_STUDIO__;
 
+window.__ISK_MOUNT_DESIGN_STUDIO__ = (box, ctx) => {
+  void mountDesignStudio(box, ctx);
+};
+window.PK_TOOLS['design-css-pro'] = window.__ISK_MOUNT_DESIGN_STUDIO__;
+
+window.__ISK_MOUNT_SECURITY_STUDIO__ = (box, ctx) => {
+  void mountSecurityStudio(box, ctx);
+};
+window.PK_TOOLS['security-files-pro'] = window.__ISK_MOUNT_SECURITY_STUDIO__;
+
 // Flush any route visit that fired before this ES module finished evaluating
 if (window.__ISK_PENDING_PHOTO_MOUNT__) {
   const { box, ctx } = window.__ISK_PENDING_PHOTO_MOUNT__;
@@ -139,4 +173,14 @@ if (window.__ISK_PENDING_VIDEO_MOUNT__) {
   const { box, ctx } = window.__ISK_PENDING_VIDEO_MOUNT__;
   window.__ISK_PENDING_VIDEO_MOUNT__ = null;
   void mountVideoStudio(box, ctx);
+}
+if (window.__ISK_PENDING_DESIGN_MOUNT__) {
+  const { box, ctx } = window.__ISK_PENDING_DESIGN_MOUNT__;
+  window.__ISK_PENDING_DESIGN_MOUNT__ = null;
+  void mountDesignStudio(box, ctx);
+}
+if (window.__ISK_PENDING_SECURITY_MOUNT__) {
+  const { box, ctx } = window.__ISK_PENDING_SECURITY_MOUNT__;
+  window.__ISK_PENDING_SECURITY_MOUNT__ = null;
+  void mountSecurityStudio(box, ctx);
 }

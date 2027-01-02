@@ -42,6 +42,8 @@ export default defineConfig({
           if (id.includes('node_modules/papaparse')) return 'codec-papaparse';
           if (id.includes('node_modules/@breezystack/lamejs')) return 'codec-lamejs';
           if (id.includes('node_modules/@ffmpeg/')) return 'video-ffmpeg';
+          if (id.includes('node_modules/culori')) return 'design-culori';
+          if (id.includes('node_modules/@noble/')) return 'sec-noble';
           if (id.includes('node_modules/prettier/plugins/')) return undefined; // keep each Prettier parser plugin its own dynamic chunk
           if (id.includes('node_modules/prettier')) return 'dev-prettier';
           if (id.includes('node_modules/ajv')) return 'dev-ajv';

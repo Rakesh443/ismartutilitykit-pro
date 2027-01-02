@@ -122,7 +122,7 @@ window.PK_DATA = (() => {
     // Design (15)
     { id: 'html-builder', name: 'HTML Page Builder & Generator ★', cat: 'design', desc: 'Drag-and-drop canvas (Flow or Free X/Y) with 44 components, 12 templates, 8 themes, saved snippets, SEO/OG meta, sandboxed preview & .html / .zip export.', accepts: [], featured: true },
     { id: 'html-editor', name: 'HTML File Editor & Visual Studio ★', cat: 'design', desc: 'Upload any .html/.htm file to edit visually or in Split/Code view: click-to-edit DOM tree, live :root CSS vars, global color swap, 44-block injector, Find/Replace, SEO audit & .html / .zip export.', accepts: ['text'], featured: true },
-    { id: 'design-css-pro', name: 'Design & CSS Studio Pro ★', cat: 'design', desc: 'Live UI component stage with color tokens, WCAG AA/AAA, 50–900 Tailwind scale, Glass/Neu/Brutalism/Elevated surfaces, shadows, radius, type ratio & CSS/Tailwind export.', accepts: [], featured: true },
+    { id: 'design-css-pro', name: 'Design & CSS Studio Pro ★', cat: 'design', desc: 'Desktop-class v5 Design System IDE: culori v4 OKLCH/Display-P3/OKLAB, WCAG 2.1 + APCA Lc contrast, 50–950 OKLCH scale, CVD color-blindness simulator, harmonies, Glass/Neu/Brutal/Clay surfaces, cubic-bezier lab, fluid clamp() type, SVG waves/blobs/grids & Tailwind v4 @theme export.', accepts: [], featured: true },
     { id: 'whiteboard-studio', name: 'Whiteboard Studio', cat: 'design', desc: 'Clean freehand whiteboard (Pen, Highlighter, Stickies, Text, Focus Mode) with Save, Drafts, Export & Import.', accepts: [], featured: true },
     { id: 'visio-studio', name: 'Visio & Flowchart Studio', cat: 'design', desc: '19 Visio & cloud architecture stencils, smart elbow connectors, swimlanes, Save/Drafts & full SVG/PDF export.', accepts: [], featured: true },
     { id: 'sticky-board', name: 'Retro & Sticky Board', cat: 'design', desc: 'Miro/FigJam-style pastel sticky notes, stickers, SWOT, Retro, Eisenhower, Empathy & Save/Drafts.', accepts: [], featured: true },
@@ -183,7 +183,7 @@ window.PK_DATA = (() => {
     { id: 'pfp-maker', name: 'Profile Picture Maker', cat: 'social', desc: 'Crop, zoom, add gradient ring border & export circle/squircle/square avatar PNGs.', accepts: ['image'] },
 
     // Security (7)
-    { id: 'security-files-pro', name: 'Security & File Lab Pro ★', cat: 'security', desc: 'All-in-one privacy vault: AES-256-GCM encrypt/decrypt, ECDSA P-256 Sign & Verify, SHA checksum verifier, CSPRNG passwords, PII redactor & magic-byte hex inspector.', accepts: ['any'], featured: true },
+    { id: 'security-files-pro', name: 'Security & File Lab Pro ★', cat: 'security', desc: 'Desktop-class v5 privacy vault: @noble Argon2id + XChaCha20-Poly1305 & AES-256-GCM (PBKDF2-200k), Ed25519 sign/verify, X25519 ECDH, BLAKE3/SHA3/SHA-2 verifier, password entropy/crack-time, secret/PII redactor, 21+ magic-byte hex dump, Shannon entropy & ZIP archive browser.', accepts: ['any'], featured: true },
     { id: 'aes-encryptor', name: 'AES-256 Text & File Encryptor', cat: 'security', desc: 'Real Web Crypto PBKDF2 + AES-256-GCM encryption/decryption for notes or files offline.', accepts: ['any'], featured: true },
     { id: 'keypair-generator', name: 'Key Pair Generator (RSA / ECDSA)', cat: 'security', desc: 'Native Web Crypto RSA-2048 & ECDSA P-256/P-384 key pairs with SPKI/PKCS#8 PEM export.', accepts: [], featured: true },
     { id: 'file-checksum', name: 'File Hash & Checksum Verifier', cat: 'security', desc: 'Compute MD5, SHA-1, SHA-256 & SHA-512 on local files and verify expected checksums.', accepts: ['any'] },

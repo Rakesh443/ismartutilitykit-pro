@@ -263,9 +263,25 @@
     };
   </script>
   <script src="/legacy/studio-design.js"></script>
+  <script>
+    window.PK_TOOLS = window.PK_TOOLS || {};
+    window.PK_TOOLS['design-css-pro'] = function (box, ctx) {
+      box.innerHTML = '<div class="studio-card" style="padding:32px;text-align:center"><strong>Loading Design &amp; CSS Studio Pro v5…</strong><p class="small muted">Initializing culori v4 OKLCH, Display-P3, APCA Lc &amp; Tailwind v4 tokens.</p></div>';
+      if (window.__ISK_MOUNT_DESIGN_STUDIO__) return window.__ISK_MOUNT_DESIGN_STUDIO__(box, ctx);
+      window.__ISK_PENDING_DESIGN_MOUNT__ = { box: box, ctx: ctx };
+    };
+  </script>
   <script src="/legacy/html-builder.js"></script>
   <script src="/legacy/html-editor.js"></script>
   <script src="/legacy/studio-security.js"></script>
+  <script>
+    window.PK_TOOLS = window.PK_TOOLS || {};
+    window.PK_TOOLS['security-files-pro'] = function (box, ctx) {
+      box.innerHTML = '<div class="studio-card" style="padding:32px;text-align:center"><strong>Loading Security &amp; File Lab Pro v5…</strong><p class="small muted">Initializing Argon2id, XChaCha20-Poly1305, Ed25519, BLAKE3 &amp; Archive Lab.</p></div>';
+      if (window.__ISK_MOUNT_SECURITY_STUDIO__) return window.__ISK_MOUNT_SECURITY_STUDIO__(box, ctx);
+      window.__ISK_PENDING_SECURITY_MOUNT__ = { box: box, ctx: ctx };
+    };
+  </script>
   <script src="/legacy/studio-pdf-hub.js"></script>
   <script src="/legacy/office-suite.js"></script>
   <script src="/legacy/app.js"></script>

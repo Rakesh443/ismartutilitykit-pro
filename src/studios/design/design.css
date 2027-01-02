@@ -1,0 +1,229 @@
+/* Design & CSS Studio Pro v5.0 — OKLCH, APCA, Motion & SVG Styles */
+.dcp-v5-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.dcp-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 520px;
+  height: calc(100vh - 128px);
+  max-height: 920px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.dcp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--edge);
+}
+
+.dcp-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.dcp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--edge);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.dcp-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.dcp-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px 7px 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dcp-tab.active {
+  color: #db2777;
+  background: var(--paper);
+  border-color: var(--edge);
+  border-bottom: 1px solid var(--paper);
+  margin-bottom: -1px;
+}
+
+.dcp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dcp-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.dcp-stage {
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+
+.dcp-panel {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.dcp-card {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dcp-scale-bar {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  width: min(560px, 100%);
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+.dcp-swatch {
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+}
+
+.dcp-chip {
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dcp-chip.active {
+  background: #db2777;
+  color: #fff;
+  border-color: #db2777;
+}
+
+.dcp-code {
+  width: 100%;
+  min-height: 220px;
+  padding: 10px 12px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dcp-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px;
+}
+
+.dcp-track {
+  height: 44px;
+  border-radius: 999px;
+  background: #0f172a;
+  padding: 6px;
+  position: relative;
+  overflow: hidden;
+}
+
+.dcp-ball {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  position: relative;
+  left: 0;
+}
+
+.dcp-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 10px;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (max-width: 840px) {
+  .dcp-work {
+    grid-template-columns: 1fr;
+  }
+}
