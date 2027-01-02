@@ -2,7 +2,7 @@
 
 > **Next-generation, unconstrained web utility platform** — migrated from [iSmartUtilityKit Classic v4.1](https://github.com/Rakesh443/ismartutilitykit) (`160` offline tools, `8` Pro Workbenches, HTML Page Builder & HTML File Editor).
 
-**Status:** **Photo Studio Pro v5.0 (Phases 1–5)**, **PDF Studio Pro v5.0**, **Data & Spreadsheet Studio Pro v5.0**, & **Developer Workbench Pro v5.0** shipped (`main` has Photo Studio v5; `dev` adds PDF Studio Pro v5, Data Studio Pro v5, and Dev Workbench Pro v5) — built on **Vite 8 + TypeScript 7** with lazy WASM/codec engines (`ag-psd`, `libheif-js`, `utif2`, `exifr`, `pica`, `@jsquash/*`, `flashraw`, `@neslinesli93/qpdf-wasm`, `sql.js`, `exceljs`, `papaparse`, **`prettier` v3**, **`ajv` 8**, **`js-yaml`**, **`diff` v10**). All other studios remain on the v4.1 baseline pending v5 rebuilds. Firebase Hosting config (`firebase.json`) is ready (`npm run deploy:firebase`).
+**Status:** **Photo Studio Pro v5.0 (Phases 1–5)**, **PDF Studio Pro v5.0**, **Data & Spreadsheet Studio Pro v5.0**, **Developer Workbench Pro v5.0**, & **Audio Studio Pro v5.0 (DAW)** shipped (`main`: Photo v5; `qa`: Photo + PDF + Data + Dev v5; `dev`: adds Audio Studio Pro v5) — built on **Vite 8 + TypeScript 7** with lazy WASM/codec engines (`ag-psd`, `libheif-js`, `utif2`, `exifr`, `pica`, `@jsquash/*`, `flashraw`, `@neslinesli93/qpdf-wasm`, `sql.js`, `exceljs`, `papaparse`, `prettier` v3, `ajv` 8, `js-yaml`, `diff` v10, **`@breezystack/lamejs` MP3**, **`@huggingface/transformers` Whisper**). Remaining studios (`media-video-pro`, `design-css-pro`, `security-files-pro`) are still on v4.1. Firebase Hosting config (`firebase.json`) is ready (`npm run deploy:firebase`).
 
 ---
 

@@ -227,6 +227,14 @@
     };
   </script>
   <script src="/legacy/studio-audio.js"></script>
+  <script>
+    window.PK_TOOLS = window.PK_TOOLS || {};
+    window.PK_TOOLS['audio-studio-pro'] = function (box, ctx) {
+      box.innerHTML = '<div class="studio-card" style="padding:32px;text-align:center"><strong>Loading Audio Studio Pro v5…</strong><p class="small muted">Initializing Web Audio DAW, 10-band EQ, LAMEjs MP3 &amp; Whisper AI.</p></div>';
+      if (window.__ISK_MOUNT_AUDIO_STUDIO__) return window.__ISK_MOUNT_AUDIO_STUDIO__(box, ctx);
+      window.__ISK_PENDING_AUDIO_MOUNT__ = { box: box, ctx: ctx };
+    };
+  </script>
   <script src="/legacy/studio-media.js"></script>
   <script src="/legacy/studio-data.js"></script>
   <script>

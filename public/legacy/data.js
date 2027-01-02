@@ -192,7 +192,7 @@ window.PK_DATA = (() => {
     { id: 'text-redactor', name: 'Text Redactor', cat: 'security', desc: 'Auto-mask emails, phones, IPs, URLs, card-like digits & custom keywords.', accepts: ['text'] },
 
     // Media (9)
-    { id: 'audio-studio-pro', name: 'Audio Studio Pro (DAW) ★', cat: 'media', desc: 'Audacity-style workstation: waveform drag-select Cut/Trim/Copy/Paste/Silence/Fade/Normalize/DC/Reverse, 5-band EQ, Echo, Reverb, Noise Gate, live spectrogram & 16/24-bit WAV export.', accepts: ['audio'], featured: true },
+    { id: 'audio-studio-pro', name: 'Audio Studio Pro (DAW) ★', cat: 'media', desc: 'Desktop-class v5 DAW: HiDPI waveform selection edits, Strip Silences, 10-band EQ + Compressor/Delay/Reverb/Noise Gate, live FFT Spectrum, BPM & LUFS-approx meter, opt-in local Whisper WASM transcription (SRT/VTT/TXT), Mic Record, and real MP3 (LAMEjs) + 16/24-bit WAV export.', accepts: ['audio'], featured: true },
     { id: 'media-video-pro', name: 'Video & GIF Studio Pro ★', cat: 'media', desc: 'Timeline trim, live filters, PNG/JPG/WebP frame capture, storyboard contact sheet, batch ZIP frames, animated GIF89a (boomerang/FPS) & audio track WAV extraction.', accepts: ['video'], featured: true },
     { id: 'media-recorder', name: 'Screen, Mic & Cam Recorder', cat: 'media', desc: 'Screen, mic, cam & Whiteboard+Audio recorder with Visio object board, Undo/Redo & WebM export.', accepts: [], featured: true },
     { id: 'video-extract-audio', name: 'Extract Audio from Video', cat: 'media', desc: 'Decode local video/audio tracks via Web Audio API and export lossless 16-bit PCM WAV.', accepts: ['video'] },

@@ -10,6 +10,8 @@ declare global {
     __ISK_PENDING_DATA_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
     __ISK_MOUNT_DEV_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
     __ISK_PENDING_DEV_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
+    __ISK_MOUNT_AUDIO_STUDIO__?: (box: HTMLElement, ctx: ToolContext) => void;
+    __ISK_PENDING_AUDIO_MOUNT__?: { box: HTMLElement; ctx: ToolContext } | null;
   }
 }
 
@@ -53,6 +55,16 @@ const mountDevStudio = async (box: HTMLElement, ctx: ToolContext): Promise<void>
   }
 };
 
+const mountAudioStudio = async (box: HTMLElement, ctx: ToolContext): Promise<void> => {
+  try {
+    const mod = await import('./studios/audio/index');
+    mod.mountAudioStudioPro(box, ctx);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    box.innerHTML = `<div class="studio-card" style="padding:24px"><strong>Failed to load Audio Studio Pro</strong><p class="small muted">${ctx.esc(msg)}</p></div>`;
+  }
+};
+
 window.PK_TOOLS = window.PK_TOOLS || {};
 window.__ISK_MOUNT_PHOTO_STUDIO__ = (box, ctx) => {
   void mountPhotoStudio(box, ctx);
@@ -75,6 +87,11 @@ window.__ISK_MOUNT_DEV_STUDIO__ = (box, ctx) => {
 };
 window.PK_TOOLS['dev-studio-pro'] = window.__ISK_MOUNT_DEV_STUDIO__;
 
+window.__ISK_MOUNT_AUDIO_STUDIO__ = (box, ctx) => {
+  void mountAudioStudio(box, ctx);
+};
+window.PK_TOOLS['audio-studio-pro'] = window.__ISK_MOUNT_AUDIO_STUDIO__;
+
 // Flush any route visit that fired before this ES module finished evaluating
 if (window.__ISK_PENDING_PHOTO_MOUNT__) {
   const { box, ctx } = window.__ISK_PENDING_PHOTO_MOUNT__;
@@ -95,4 +112,9 @@ if (window.__ISK_PENDING_DEV_MOUNT__) {
   const { box, ctx } = window.__ISK_PENDING_DEV_MOUNT__;
   window.__ISK_PENDING_DEV_MOUNT__ = null;
   void mountDevStudio(box, ctx);
+}
+if (window.__ISK_PENDING_AUDIO_MOUNT__) {
+  const { box, ctx } = window.__ISK_PENDING_AUDIO_MOUNT__;
+  window.__ISK_PENDING_AUDIO_MOUNT__ = null;
+  void mountAudioStudio(box, ctx);
 }

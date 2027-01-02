@@ -17,6 +17,7 @@
     "deploy:firebase": "npm run build && npx firebase-tools deploy --only hosting"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@huggingface/transformers": "^4.4.0",
     "@jsquash/avif": "^3.0.0",
     "@jsquash/jpeg": "^2.0.0",
