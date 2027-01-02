@@ -18,6 +18,8 @@ export default defineConfig({
       '@mediapipe/tasks-vision',
       '@neslinesli93/qpdf-wasm',
       'sql.js',
+      '@ffmpeg/ffmpeg',
+      '@ffmpeg/util',
     ],
   },
   build: {
@@ -39,6 +41,7 @@ export default defineConfig({
           if (id.includes('node_modules/exceljs')) return 'codec-exceljs';
           if (id.includes('node_modules/papaparse')) return 'codec-papaparse';
           if (id.includes('node_modules/@breezystack/lamejs')) return 'codec-lamejs';
+          if (id.includes('node_modules/@ffmpeg/')) return 'video-ffmpeg';
           if (id.includes('node_modules/prettier/plugins/')) return undefined; // keep each Prettier parser plugin its own dynamic chunk
           if (id.includes('node_modules/prettier')) return 'dev-prettier';
           if (id.includes('node_modules/ajv')) return 'dev-ajv';

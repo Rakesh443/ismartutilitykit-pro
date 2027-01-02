@@ -193,7 +193,7 @@ window.PK_DATA = (() => {
 
     // Media (9)
     { id: 'audio-studio-pro', name: 'Audio Studio Pro (DAW) ★', cat: 'media', desc: 'Desktop-class v5 DAW: HiDPI waveform selection edits, Strip Silences, 10-band EQ + Compressor/Delay/Reverb/Noise Gate, live FFT Spectrum, BPM & LUFS-approx meter, opt-in local Whisper WASM transcription (SRT/VTT/TXT), Mic Record, and real MP3 (LAMEjs) + 16/24-bit WAV export.', accepts: ['audio'], featured: true },
-    { id: 'media-video-pro', name: 'Video & GIF Studio Pro ★', cat: 'media', desc: 'Timeline trim, live filters, PNG/JPG/WebP frame capture, storyboard contact sheet, batch ZIP frames, animated GIF89a (boomerang/FPS) & audio track WAV extraction.', accepts: ['video'], featured: true },
+    { id: 'media-video-pro', name: 'Video & GIF Studio Pro ★', cat: 'media', desc: 'Desktop-class v5 video suite: timeline trim, live filters/sepia/watermark, PNG/JPG/WebP capture, storyboard contact sheet, batch ZIP frames, GIF89a boomerang, filtered WebM capture, audio WAV extract, copyable FFmpeg CLI recipes & opt-in FFmpeg.wasm transcoder (MP4/WebM/MOV/MKV/GIF/MP3/WAV).', accepts: ['video'], featured: true },
     { id: 'media-recorder', name: 'Screen, Mic & Cam Recorder', cat: 'media', desc: 'Screen, mic, cam & Whiteboard+Audio recorder with Visio object board, Undo/Redo & WebM export.', accepts: [], featured: true },
     { id: 'video-extract-audio', name: 'Extract Audio from Video', cat: 'media', desc: 'Decode local video/audio tracks via Web Audio API and export lossless 16-bit PCM WAV.', accepts: ['video'] },
     { id: 'audio-fx-studio', name: 'Audio FX & Spectrogram Studio', cat: 'media', desc: 'Adjust speed (0.5–2×), gain dB, fade & reverse with live frequency spectrogram & WAV export.', accepts: ['audio'] },
