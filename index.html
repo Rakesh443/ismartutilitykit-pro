@@ -238,6 +238,14 @@
     };
   </script>
   <script src="/legacy/studio-dev.js"></script>
+  <script>
+    window.PK_TOOLS = window.PK_TOOLS || {};
+    window.PK_TOOLS['dev-studio-pro'] = function (box, ctx) {
+      box.innerHTML = '<div class="studio-card" style="padding:32px;text-align:center"><strong>Loading Developer Workbench Pro v5…</strong><p class="small muted">Initializing Prettier v3, AJV 8, diff v10 &amp; WebCrypto JWT lab.</p></div>';
+      if (window.__ISK_MOUNT_DEV_STUDIO__) return window.__ISK_MOUNT_DEV_STUDIO__(box, ctx);
+      window.__ISK_PENDING_DEV_MOUNT__ = { box: box, ctx: ctx };
+    };
+  </script>
   <script src="/legacy/studio-design.js"></script>
   <script src="/legacy/html-builder.js"></script>
   <script src="/legacy/html-editor.js"></script>

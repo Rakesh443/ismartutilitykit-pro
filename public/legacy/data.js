@@ -80,7 +80,7 @@ window.PK_DATA = (() => {
     { id: 'mock-data', name: 'Mock Data Generator', cat: 'data', desc: 'Generate realistic test datasets (5–200 rows) as JSON or CSV.', accepts: [] },
 
     // Developer (22)
-    { id: 'dev-studio-pro', name: 'Developer Workbench Pro ★', cat: 'developer', desc: 'All-in-one IDE: chainable Transform Pipeline (Base64/JSON/URL/Sort/Escape), live Regex Lab, JWT + HS256 Verify, Hash/HMAC, Encoding Matrix & UUID/ULID/Cron tools.', accepts: ['text'], featured: true },
+    { id: 'dev-studio-pro', name: 'Developer Workbench Pro ★', cat: 'developer', desc: 'Desktop-class v5 IDE: Prettier v3 AST formatter (JS/TS/JSON/HTML/CSS/SCSS/YAML/MD/SQL), JSON→TS/Go/SQL codegen, diff v10 semantic/unified patch, AJV 8 JSON Schema validator, 20-op pipeline, Regex Lab, JWT sign/verify, SHA/HMAC, UUIDv7/ULID/NanoID & Cron.', accepts: ['text'], featured: true },
     { id: 'api-tester', name: 'HTTP / REST / SOAP Client', cat: 'developer', desc: 'Postman & SoapUI style request tester: Collections, Envs, SOAP 1.1/1.2 + WSDL parser, Tests, Code gen & Mock Echo.', accepts: ['text'], featured: true },
     { id: 'code-minifier', name: 'HTML / CSS / JS Minifier & Beautifier', cat: 'developer', desc: 'Safe comment/whitespace minifier preserving JS strings plus pretty-printer & byte savings.', accepts: ['text'] },
     { id: 'httpie-generator', name: 'HTTPie Code Generator', cat: 'developer', desc: 'Build clean HTTPie CLI commands (plus matching cURL) from method, URL, headers & JSON body.', accepts: ['text'] },

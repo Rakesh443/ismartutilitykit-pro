@@ -38,6 +38,11 @@ export default defineConfig({
           if (id.includes('node_modules/sql.js')) return 'codec-sqljs';
           if (id.includes('node_modules/exceljs')) return 'codec-exceljs';
           if (id.includes('node_modules/papaparse')) return 'codec-papaparse';
+          if (id.includes('node_modules/prettier/plugins/')) return undefined; // keep each Prettier parser plugin its own dynamic chunk
+          if (id.includes('node_modules/prettier')) return 'dev-prettier';
+          if (id.includes('node_modules/ajv')) return 'dev-ajv';
+          if (id.includes('node_modules/js-yaml')) return 'dev-yaml';
+          if (id.includes('node_modules/diff')) return 'dev-diff';
           if (id.includes('node_modules/tesseract.js')) return 'ai-tesseract';
           if (id.includes('node_modules/@mediapipe/tasks-vision')) return 'ai-mediapipe';
           if (id.includes('node_modules/@huggingface/transformers')) return 'ai-transformers';
